@@ -223,6 +223,9 @@ case class Interpreter(
     val diagnostics = List.newBuilder[Diagnostic]
     var stack: List[Any] = Nil
     var currentVars: Map[String, Any] = vars
+    // Items moved off the stack by `:freeze`. Words don't see them, but they are put back
+    // under the stack at the end, the same as `executeProgram`.
+    var frozenStack: List[Any] = Nil
 
     // One budget for the whole analysis. The contexts below are created with a call depth of
     // one so that the nested `executeProgram` calls made by looping operators are not treated
@@ -286,7 +289,8 @@ case class Interpreter(
                       this,
                       currentStack,
                       currentVars,
-                      currentVars,
+                      vars,
+                      frozenStack = frozenStack,
                       features = Features.UNSTABLE,
                       callDepth = 1,
                       budget = budget
@@ -296,6 +300,7 @@ case class Interpreter(
                       currentStack = result.stack
                       stack = currentStack
                       currentVars = result.variables
+                      frozenStack = result.frozenStack
                       val diag = matched
                         .flatMap { w =>
                           if (!w.isStable) {
@@ -419,7 +424,7 @@ case class Interpreter(
     }
 
     val (nodes, _) = buildNodes(tokens)
-    SyntaxTree(str, nodes, diagnostics.result(), stack)
+    SyntaxTree(str, nodes, diagnostics.result(), stack ::: frozenStack)
   }
 
   /**
