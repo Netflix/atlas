@@ -579,7 +579,17 @@ object Interpreter {
     * Check if a character is special in the string.
     */
   private def isSpecial(c: Int): Boolean = {
-    c == ',' || c == ':' || Character.isWhitespace(c)
+    c == ',' || c == ':' || isEdgeWhitespace(c)
+  }
+
+  /**
+    * Check if a character at the edge of a value needs to be escaped so it is not removed.
+    * `splitAndTrim` uses `String.trim`, which removes all chars `<= ' '`, including control
+    * chars that are not whitespace for Java. Other Java whitespace, such as Unicode spaces,
+    * is not trimmed, but is escaped at the edges as well so it is easy to see.
+    */
+  private def isEdgeWhitespace(c: Int): Boolean = {
+    c <= ' ' || Character.isWhitespace(c)
   }
 
   /**
@@ -596,7 +606,7 @@ object Interpreter {
   private def indexOfNonWhitespace(str: String): Int = {
     var i = 0
     while (i < str.length) {
-      if (!Character.isWhitespace(str.charAt(i)))
+      if (!isEdgeWhitespace(str.charAt(i)))
         return i
       i += 1
     }
@@ -606,7 +616,7 @@ object Interpreter {
   private def lastIndexOfNonWhitespace(str: String): Int = {
     var i = str.length - 1
     while (i >= 0) {
-      if (!Character.isWhitespace(str.charAt(i)))
+      if (!isEdgeWhitespace(str.charAt(i)))
         return i
       i -= 1
     }
