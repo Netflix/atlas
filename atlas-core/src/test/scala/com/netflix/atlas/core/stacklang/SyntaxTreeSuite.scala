@@ -419,8 +419,27 @@ class SyntaxTreeSuite extends FunSuite {
     // Outer list has a nested ListNode and a LiteralNode
     val innerList = listNode.children.collectFirst { case l: ListNode => l }
     assert(innerList.isDefined, "expected nested ListNode")
-    assertEquals(tree.stack.size, 1)
-    assert(tree.stack.head.isInstanceOf[List[?]])
+    assertEquals(tree.stack, List(List("(", "a", "b", ")", "c")))
+  }
+
+  private def assertSameStack(expr: String): Unit = {
+    val tree = interpreter.syntaxTree(expr)
+    assertEquals(tree.diagnostics, Nil)
+    assertEquals(tree.stack, interpreter.execute(expr).stack)
+  }
+
+  test("syntaxTree: nested list matches execute") {
+    assertSameStack("(,(,a,b,),c,)")
+    assertSameStack("(,(,(,a,),),)")
+    assertSameStack("(,/*c*/,(,a,),)")
+  }
+
+  test("syntaxTree: nested list passed to call") {
+    assertSameStack("(,a,(,b,),),:call")
+  }
+
+  test("syntaxTree: nested list in each body") {
+    assertSameStack("(,a,b,),(,(,x,),:swap,),:each")
   }
 
   test("syntaxTree: list followed by word") {

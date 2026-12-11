@@ -253,12 +253,7 @@ case class Interpreter(
                   diagnostics += d
                   Some(d)
                 } else None
-                // Build the list value from children (strings only, not executed)
-                val listValues = children.collect {
-                  case LiteralNode(t)       => t.value
-                  case WordNode(t, _, _, _) => t.value
-                }
-                currentStack = listValues :: currentStack
+                currentStack = listValue(children) :: currentStack
                 stack = currentStack
                 val node = ListNode(token, children, closeToken, diag)
                 nodes += node
@@ -388,6 +383,23 @@ case class Interpreter(
         }
       }
       (nodes.result(), remaining)
+    }
+
+    // Build the value pushed for a list literal. The items are not executed, and nested lists
+    // are kept as flat tokens including the parentheses, the same as `popAndPushList`.
+    def listValue(children: List[SyntaxNode]): List[Any] = {
+      val builder = List.newBuilder[Any]
+      def add(ns: List[SyntaxNode]): Unit = ns.foreach {
+        case LiteralNode(t)        => builder += t.value
+        case WordNode(t, _, _, _)  => builder += t.value
+        case ListNode(o, cs, c, _) =>
+          builder += o.value
+          add(cs)
+          c.foreach(t => builder += t.value)
+        case _: CommentNode => // comments are not part of the value
+      }
+      add(children)
+      builder.result()
     }
 
     val (nodes, _) = buildNodes(tokens)
