@@ -272,6 +272,42 @@ class InterpreterSuite extends FunSuite {
     assertEquals(Interpreter.unescape(escaped), input)
   }
 
+  test("escape: control chars at edges") {
+    // Not whitespace for Java, but removed by String.trim
+    val input = "\u0001foo\u0002"
+    val escaped = Interpreter.escape(input)
+    assertEquals(escaped, "\\u0001foo\\u0002")
+    assertEquals(Interpreter.unescape(escaped), input)
+  }
+
+  test("escape: control chars in middle are kept") {
+    val input = "foo\u0001bar"
+    assertEquals(Interpreter.escape(input), input)
+  }
+
+  test("escape: unicode space at edges") {
+    // Not removed by String.trim, but still escaped at the edges so it is easy to see
+    val input = "\u3000foo\u3000"
+    assertEquals(Interpreter.escape(input), "\\u3000foo\\u3000")
+  }
+
+  test("escape: round trip through execute") {
+    val values = List(
+      "\u0001a",
+      "a\u0001",
+      "\u0000",
+      "\u001f a \u0002",
+      "\u3000a\u3000",
+      " a ",
+      "\na\t",
+      "a\u0001b"
+    )
+    values.foreach { v =>
+      val expr = s"${Interpreter.escape(v)},b"
+      assertEquals(interpreter.execute(expr).stack, List("b", v), expr)
+    }
+  }
+
   test("escape: tabs and newlines still escaped") {
     val input = "foo\tbar\nbaz"
     val escaped = Interpreter.escape(input)
