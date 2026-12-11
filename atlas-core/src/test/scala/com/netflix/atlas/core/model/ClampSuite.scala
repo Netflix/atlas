@@ -15,6 +15,7 @@
  */
 package com.netflix.atlas.core.model
 
+import com.netflix.atlas.core.stacklang.Interpreter
 import munit.FunSuite
 
 class ClampSuite extends FunSuite {
@@ -63,4 +64,36 @@ class ClampSuite extends FunSuite {
     assertEquals(actual.toSeq, expected.toSeq)
   }
 
+  private val interpreter = Interpreter(MathVocabulary.allWords)
+
+  private def parse(expr: String): Any = {
+    val stack = interpreter.execute(expr).stack
+    assertEquals(stack.size, 1, expr)
+    stack.head
+  }
+
+  List("clamp-min", "clamp-max").foreach { word =>
+    test(s"$word: toString") {
+      val expr = s"name,sps,:eq,:sum,1.0,:$word"
+      assertEquals(parse(expr).toString, expr)
+    }
+
+    test(s"$word: toString parses back") {
+      val expr = parse(s"name,sps,:eq,:sum,1,:$word")
+      assertEquals(parse(expr.toString), expr)
+    }
+
+    test(s"$word: named rewrite over clamp") {
+      // :avg builds its display string with toString and runs it again
+      List("avg", "stddev").foreach { op =>
+        val expr = parse(s"name,sps,:eq,:sum,1,:$word,:$op")
+        assertEquals(parse(expr.toString), expr)
+      }
+    }
+
+    test(s"$word: format with %s") {
+      val result = parse(s"%s,name,sps,:eq,:sum,1,:$word,1,:nlist,:format")
+      assertEquals(result, s"name,sps,:eq,:sum,1.0,:$word")
+    }
+  }
 }

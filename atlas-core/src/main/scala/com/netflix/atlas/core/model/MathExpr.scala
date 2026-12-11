@@ -313,6 +313,13 @@ object MathExpr {
 
     def dataExprs: List[DataExpr] = expr.dataExprs
 
+    override def toString: String = {
+      // Needs to be overridden here or it will get the copy from the base Function type
+      val builder = new java.lang.StringBuilder()
+      append(builder)
+      builder.toString
+    }
+
     override def append(builder: java.lang.StringBuilder): Unit = {
       Interpreter.append(builder, expr, min, Interpreter.WordToken(s":$name"))
     }
@@ -343,7 +350,12 @@ object MathExpr {
 
     def dataExprs: List[DataExpr] = expr.dataExprs
 
-    override def toString: String = Interpreter.toString(expr, max, s":$name")
+    override def toString: String = {
+      // Needs to be overridden here or it will get the copy from the base Function type
+      val builder = new java.lang.StringBuilder()
+      append(builder)
+      builder.toString
+    }
 
     override def append(builder: java.lang.StringBuilder): Unit = {
       Interpreter.append(builder, expr, max, Interpreter.WordToken(s":$name"))
@@ -378,7 +390,7 @@ object MathExpr {
     def dataExprs: List[DataExpr] = expr.dataExprs
 
     override def toString: String = {
-      // Needs to be overridden here or it will get the copy from the based Function type
+      // Needs to be overridden here or it will get the copy from the base Function type
       val builder = new java.lang.StringBuilder()
       append(builder)
       builder.toString
@@ -497,7 +509,7 @@ object MathExpr {
     def dataExprs: List[DataExpr] = expr1.dataExprs ::: expr2.dataExprs
 
     override def toString: String = {
-      // Needs to be overridden here or it will get the copy from the based Function type
+      // Needs to be overridden here or it will get the copy from the base Function type
       val builder = new java.lang.StringBuilder()
       append(builder)
       builder.toString
