@@ -77,7 +77,18 @@ class SyntaxTreeSuite extends FunSuite {
       "  a , b ",
       ":dup,:swap",
       "(,a,b,)",
-      ",,a,,b,,"
+      ",,a,,b,,",
+      // Unicode spaces are not trimmed by String.trim
+      "\u3000a,b\u2003",
+      "\u1680a,\u2028,b\u205f",
+      // Control chars are trimmed by String.trim, but are not whitespace for Java
+      "\u0001a\u0001,\u0000,b\u0002",
+      // Whitespace next to an embedded comment is kept
+      "a /*c*/ b",
+      "a /*c*/ /*d*/ b",
+      "  /*c*/ a /*d*/  ",
+      " /*c*/ , a",
+      "a/*c*/ ,b"
     )
     exprs.foreach { expr =>
       val tokenValues = valueTokens(expr).map(_.value)
@@ -113,6 +124,49 @@ class SyntaxTreeSuite extends FunSuite {
     assertEquals(values(0).value, "a")
     assertEquals(values(1).value, ":dup")
     assertEquals(values(1).spans.size, 2) // :d and up are separate fragments
+  }
+
+  test("tokenize: whitespace next to embedded comment") {
+    val values = valueTokens("x, a /*c*/ b ,y")
+    assertEquals(values.map(_.value), List("x", "a  b", "y"))
+    // Spans for highlighting don't include the whitespace next to the comment
+    assertEquals(values(1).spans, List(Span(3, 4), Span(11, 12)))
+  }
+
+  test("tokenize: whitespace only fragments around comment are dropped") {
+    val values = valueTokens("  /*c*/ a /*d*/  ")
+    assertEquals(values.map(_.value), List("a"))
+    assertEquals(values.head.spans, List(Span(8, 9)))
+  }
+
+  test("tokenize: whitespace between comments is kept") {
+    val values = valueTokens("a /*c*/ /*d*/ b")
+    assertEquals(values.map(_.value), List("a   b"))
+    assertEquals(values.head.spans, List(Span(0, 1), Span(14, 15)))
+  }
+
+  test("tokenize: line break next to embedded comment") {
+    val values = valueTokens(":d/*c*/\nup")
+    assertEquals(values.map(_.value), List(":d\nup"))
+    assertEquals(values.head.spans, List(Span(0, 2), Span(8, 10)))
+  }
+
+  test("tokenize: unicode space is not trimmed") {
+    val values = valueTokens("\u3000a,b")
+    assertEquals(values.map(_.value), List("\u3000a", "b"))
+    assertEquals(values.head.spans, List(Span(0, 2)))
+  }
+
+  test("tokenize: control char is trimmed") {
+    val values = valueTokens("\u0001a,b")
+    assertEquals(values.map(_.value), List("a", "b"))
+    assertEquals(values.head.spans, List(Span(1, 2)))
+  }
+
+  test("syntaxTree: trimming matches execute") {
+    List("\u3000a,b", "\u0001a,b", "a /*c*/ b", "(,a /*c*/ b,)").foreach { expr =>
+      assertEquals(interpreter.syntaxTree(expr).stack, interpreter.execute(expr).stack, expr)
+    }
   }
 
   test("tokenize: comment spanning commas") {

@@ -769,8 +769,10 @@ object Interpreter {
 
   /**
     * Process a single comma-delimited segment, emitting `CommentToken`s and at most one
-    * `ValueToken`. The value token's text is the concatenation of all non-comment,
-    * non-whitespace-trimmed fragments, and its `spans` list tracks each fragment's position.
+    * `ValueToken`. The value token's text is the concatenation of all non-comment fragments,
+    * trimmed at the ends the same way as `splitAndTrim`. Its `spans` list tracks the position
+    * of each fragment for highlighting, without whitespace at the edges of the fragment, so a
+    * span never includes a line break next to a comment.
     */
   private def emitSegmentTokens(
     str: String,
@@ -778,8 +780,7 @@ object Interpreter {
     segEnd: Int,
     result: collection.mutable.Builder[Token, List[Token]]
   ): Unit = {
-    val valueSpans = List.newBuilder[Span]
-    val valueText = new java.lang.StringBuilder()
+    val fragments = List.newBuilder[Span]
     val comments = List.newBuilder[CommentToken]
     var i = segStart
 
@@ -813,31 +814,49 @@ object Interpreter {
           if (str.charAt(i) == '*' && i + 1 < segEnd && str.charAt(i + 1) == '/') i += 2
           else i += 1
         }
-        // Trim whitespace from this fragment
-        var s = fragStart
-        var e = i
-        while (s < e && Character.isWhitespace(str.charAt(s))) s += 1
-        while (e > s && Character.isWhitespace(str.charAt(e - 1))) e -= 1
-        if (s < e) {
-          valueSpans += Span(s, e)
-          valueText.append(str, s, e)
-        }
+        fragments += Span(fragStart, i)
       }
     }
 
     // Emit tokens in source order
-    val spans = valueSpans.result()
+    val trimmed = trimFragments(str, fragments.result())
     val commentList = comments.result()
 
     // Collect all tokens with their start positions for ordering
     val items = List.newBuilder[(Int, Token)]
-    if (spans.nonEmpty) {
+    if (trimmed.nonEmpty) {
+      val valueText = new java.lang.StringBuilder()
+      trimmed.foreach(f => valueText.append(str, f.start, f.end))
+      val spans = trimmed.flatMap(f => trimFragments(str, List(f)))
       items += (spans.head.start -> ValueToken(valueText.toString, spans))
     }
     commentList.foreach { c =>
       items += (c.span.start -> c)
     }
     items.result().sortBy(_._1).foreach { case (_, token) => result += token }
+  }
+
+  /**
+    * Trim the value made up of the fragments at its ends, keeping the whitespace between
+    * fragments. A character is trimmed if it is `<= ' '`, the same as `String.trim`, which is
+    * used by `splitAndTrim`. Fragments that are empty after trimming are dropped.
+    */
+  private def trimFragments(str: String, fragments: List[Span]): List[Span] = {
+    def trimStart(fs: List[Span]): List[Span] = fs match {
+      case f :: rest =>
+        var s = f.start
+        while (s < f.end && str.charAt(s) <= ' ') s += 1
+        if (s == f.end) trimStart(rest) else Span(s, f.end) :: rest
+      case Nil => Nil
+    }
+    def trimEnd(fs: List[Span]): List[Span] = fs match {
+      case f :: rest =>
+        var e = f.end
+        while (e > f.start && str.charAt(e - 1) <= ' ') e -= 1
+        if (e == f.start) trimEnd(rest) else Span(f.start, e) :: rest
+      case Nil => Nil
+    }
+    trimEnd(trimStart(fragments).reverse).reverse
   }
 
   /**
