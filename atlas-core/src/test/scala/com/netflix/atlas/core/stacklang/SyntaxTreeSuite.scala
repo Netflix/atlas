@@ -595,4 +595,45 @@ class SyntaxTreeSuite extends FunSuite {
     assertEquals(tree.diagnostics, Nil)
     assertEquals(tree.stack, List("4", "4"))
   }
+
+  //
+  // syntaxTree: freeze
+  //
+
+  private def assertSameAsExecute(expr: String): Unit = {
+    val tree = interpreter.syntaxTree(expr)
+    assertEquals(tree.diagnostics, Nil)
+    assertEquals(tree.stack, interpreter.execute(expr).stack)
+  }
+
+  test("syntaxTree: freeze keeps frozen items in final stack") {
+    assertSameAsExecute("a,b,:freeze")
+    assertSameAsExecute("a,b,:freeze,c")
+    assertSameAsExecute("a,:freeze,b,:freeze,c")
+  }
+
+  test("syntaxTree: words after freeze only see the unfrozen stack") {
+    assertSameAsExecute("a,:freeze,b,c,:swap")
+    val tree = interpreter.syntaxTree("a,:freeze,:dup")
+    assertEquals(tree.diagnostics.size, 1)
+    val node = tree.nodes.collectFirst { case n: WordNode if n.token.value == ":dup" => n }
+    assertEquals(node.map(_.stack), Some(Nil))
+  }
+
+  test("syntaxTree: freeze resets variables") {
+    // Variables set before the freeze are not visible after it
+    val expr = "k,v,:set,:freeze,k,:get"
+    intercept[NoSuchElementException](interpreter.execute(expr))
+    val tree = interpreter.syntaxTree(expr)
+    assertNotEquals(tree.stack, List("v"))
+  }
+
+  test("syntaxTree: freeze keeps initial variables") {
+    val vars = Map[String, Any]("k" -> "v")
+    val expr = "k,x,:set,:freeze,k,:get"
+    assertEquals(interpreter.execute(expr, vars).stack, List("v"))
+    val tree = interpreter.syntaxTree(expr, vars)
+    assertEquals(tree.diagnostics, Nil)
+    assertEquals(tree.stack, List("v"))
+  }
 }
