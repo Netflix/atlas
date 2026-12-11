@@ -234,6 +234,7 @@ case class Interpreter(
       val nodes = List.newBuilder[SyntaxNode]
       var remaining = ts
       var currentStack = stack
+      var stackOverflowReported = false
 
       while (remaining.nonEmpty) {
         remaining.head match {
@@ -248,12 +249,19 @@ case class Interpreter(
                 val closeToken = rest.headOption.collect {
                   case vt: ValueToken if vt.value == ")" => vt
                 }
+                val value = listValue(children)
                 val diag = if (closeToken.isEmpty) {
                   val d = Diagnostic(token.span, "unmatched opening parenthesis", Severity.Error)
                   diagnostics += d
                   Some(d)
+                } else if (value.lengthCompare(maxStackSize) > 0) {
+                  // Same limit as `popAndPushList`, which counts the flattened tokens.
+                  val msg = s"stack overflow: list size exceeds limit of $maxStackSize"
+                  val d = Diagnostic(token.span, msg, Severity.Error)
+                  diagnostics += d
+                  Some(d)
                 } else None
-                currentStack = listValue(children) :: currentStack
+                currentStack = value :: currentStack
                 stack = currentStack
                 val node = ListNode(token, children, closeToken, diag)
                 nodes += node
@@ -348,6 +356,14 @@ case class Interpreter(
                 currentStack = Interpreter.unescape(v) :: currentStack
                 stack = currentStack
                 nodes += LiteralNode(token)
+            }
+            // Same limit as `execute`, reported at the token that pushed the stack over it.
+            // Only the first one is reported, rather than one for every token after it. The
+            // `lengthCompare` keeps the check bounded by the limit, not the stack size.
+            if (!stackOverflowReported && currentStack.lengthCompare(maxStackSize) > 0) {
+              stackOverflowReported = true
+              val msg = s"stack overflow: stack size exceeds limit of $maxStackSize"
+              diagnostics += Diagnostic(token.span, msg, Severity.Error)
             }
         }
       }

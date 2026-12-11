@@ -442,6 +442,58 @@ class SyntaxTreeSuite extends FunSuite {
     assertSameStack("(,a,b,),(,(,x,),:swap,),:each")
   }
 
+  private val small = Interpreter(StandardVocabulary.allWords, maxStackSize = 3)
+
+  private def errors(expr: String): List[(Span, String)] = {
+    small.syntaxTree(expr).diagnostics.map(d => d.span -> d.message)
+  }
+
+  test("syntaxTree: list literal at max stack size") {
+    assertEquals(errors("(,a,b,c,)"), Nil)
+    small.execute("(,a,b,c,)")
+  }
+
+  test("syntaxTree: list literal exceeds max stack size") {
+    val msg = "stack overflow: list size exceeds limit of 3"
+    assertEquals(errors("(,a,b,c,d,)"), List(Span(0, 1) -> msg))
+    intercept[IllegalStateException](small.execute("(,a,b,c,d,)"))
+  }
+
+  test("syntaxTree: nested list literal exceeds max stack size") {
+    // Nested parentheses count toward the size, as in execute
+    val tree = small.syntaxTree("x,(,a,(,b,),)")
+    val msg = "stack overflow: list size exceeds limit of 3"
+    assertEquals(tree.diagnostics.map(d => d.span -> d.message), List(Span(2, 3) -> msg))
+    assertEquals(tree.nodes(1).asInstanceOf[ListNode].diagnostic.map(_.message), Some(msg))
+    intercept[IllegalStateException](small.execute("x,(,a,(,b,),)"))
+  }
+
+  test("syntaxTree: stack at max stack size") {
+    assertEquals(errors("a,b,c"), Nil)
+    small.execute("a,b,c")
+  }
+
+  test("syntaxTree: stack exceeds max stack size") {
+    val msg = "stack overflow: stack size exceeds limit of 3"
+    // Reported once, at the token that crossed the limit
+    assertEquals(errors("a,b,c,d,e"), List(Span(6, 7) -> msg))
+    intercept[IllegalStateException](small.execute("a,b,c,d,e"))
+  }
+
+  test("syntaxTree: stack exceeds max stack size from a word") {
+    val msg = "stack overflow: stack size exceeds limit of 3"
+    assertEquals(errors("a,b,c,:dup"), List(Span(6, 10) -> msg))
+    intercept[IllegalStateException](small.execute("a,b,c,:dup"))
+  }
+
+  test("syntaxTree: stack back under max stack size") {
+    // execute checks before every step, so going over the limit fails even if a later
+    // word would bring the stack back under it
+    val msg = "stack overflow: stack size exceeds limit of 3"
+    assertEquals(errors("a,b,c,d,:drop"), List(Span(6, 7) -> msg))
+    intercept[IllegalStateException](small.execute("a,b,c,d,:drop"))
+  }
+
   test("syntaxTree: list followed by word") {
     val tree = interpreter.syntaxTree("(,a,b,),:dup")
     assertEquals(tree.diagnostics, Nil)
