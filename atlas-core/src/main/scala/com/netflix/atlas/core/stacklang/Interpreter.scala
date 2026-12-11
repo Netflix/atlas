@@ -230,6 +230,12 @@ case class Interpreter(
     // this path, the one used by the language server, unbounded.
     val budget = new EvalBudget(maxOperations)
 
+    // Placeholder values pushed in place of the outputs of a word that failed. They are tracked
+    // by identity so a literal with the same text is not mistaken for one.
+    val placeholders = java.util.Collections.newSetFromMap(
+      new java.util.IdentityHashMap[Any, java.lang.Boolean]()
+    )
+
     def buildNodes(ts: List[Token]): (List[SyntaxNode], List[Token]) = {
       val nodes = List.newBuilder[SyntaxNode]
       var remaining = ts
@@ -319,25 +325,42 @@ case class Interpreter(
                     } catch {
                       case e: Exception =>
                         // The word matched the stack but execution failed (e.g.
-                        // :each body error). Approximate the stack effect to avoid
-                        // cascading false diagnostics for subsequent words.
+                        // :each body error). Report the error, then approximate the stack
+                        // effect so later words can still be checked. A failure with an input
+                        // that is a placeholder from an earlier failure is likely caused by the
+                        // placeholder, so it is not reported again. For a typed word the inputs
+                        // are its parameters, otherwise any item on the stack could be one.
+                        // `:call` is typed, but the program it runs can use the whole stack.
+                        val inputs = matched match {
+                          case Some(StandardVocabulary.Call) => stackBefore
+                          case Some(tw: TypedWord) => stackBefore.take(tw.parameters.length)
+                          case _                   => stackBefore
+                        }
+                        val diag =
+                          if (matched.isDefined && inputs.exists(placeholders.contains)) None
+                          else {
+                            val msg = Option(e.getMessage).getOrElse(e.getClass.getName)
+                            val d = Diagnostic(token.span, msg, Severity.Error)
+                            diagnostics += d
+                            Some(d)
+                          }
                         matched match {
                           case Some(tw: TypedWord) =>
                             val n = tw.parameters.length
                             currentStack = currentStack.drop(n)
                             tw.outputs.foreach { dt =>
-                              currentStack = s"<${tw.name}:${dt.name}>" :: currentStack
+                              val placeholder = s"<${tw.name}:${dt.name}>"
+                              placeholders.add(placeholder)
+                              currentStack = placeholder :: currentStack
                             }
                             stack = currentStack
-                            nodes += WordNode(token, Some(tw), stackBefore, None)
+                            nodes += WordNode(token, Some(tw), stackBefore, diag)
                           case Some(w) =>
                             // Non-TypedWord that matches — record as matched,
                             // leave the stack unchanged (conservative).
-                            nodes += WordNode(token, Some(w), stackBefore, None)
+                            nodes += WordNode(token, Some(w), stackBefore, diag)
                           case None =>
-                            val d = Diagnostic(token.span, e.getMessage, Severity.Error)
-                            diagnostics += d
-                            nodes += WordNode(token, None, stackBefore, Some(d))
+                            nodes += WordNode(token, None, stackBefore, diag)
                         }
                     }
                 }

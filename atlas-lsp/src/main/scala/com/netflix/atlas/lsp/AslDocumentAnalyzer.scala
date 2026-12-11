@@ -15,6 +15,7 @@
  */
 package com.netflix.atlas.lsp
 
+import java.time.ZoneId
 import java.util.concurrent.ConcurrentHashMap
 
 import scala.jdk.CollectionConverters.*
@@ -61,6 +62,11 @@ class AslDocumentAnalyzer(
     com.typesafe.config.ConfigFactory.load().getConfig("atlas.core.normalize")
   )
 
+  // Variables that are set by the graph API before the expression runs, so that reading them
+  // with `:get` is not reported as an error. The graph API uses the requested time zone,
+  // which is not known here, so UTC is used.
+  private val vars: Map[String, Any] = Map("tz" -> ZoneId.of("UTC"))
+
   private[lsp] val documents = new ConcurrentHashMap[String, String]
 
   def updateDocument(uri: String, text: String): Unit = {
@@ -80,7 +86,7 @@ class AslDocumentAnalyzer(
   private[lsp] def computeLspDiagnostics(
     text: String
   ): java.util.List[org.eclipse.lsp4j.Diagnostic] = {
-    val tree = interpreter.syntaxTree(text)
+    val tree = interpreter.syntaxTree(text, vars)
     val paramDiags = computeParameterDiagnostics(tree)
     val regexDiags = computeRegexDiagnostics(text, tree)
     val allDiags = tree.diagnostics ++ paramDiags ++ regexDiags
@@ -416,7 +422,7 @@ class AslDocumentAnalyzer(
     text: String
   ): List[Either[Command, CodeAction]] = {
     if (text.isEmpty) return Nil
-    val tree = interpreter.syntaxTree(text)
+    val tree = interpreter.syntaxTree(text, vars)
     val typoActions = computeTypoCodeActions(uri, text, tree)
     val deprecatedOffsetActions = computeDeprecatedOffsetActions(uri, text, tree)
     val regexActions = computeRegexActions(uri, text, tree)
@@ -469,7 +475,7 @@ class AslDocumentAnalyzer(
   }
 
   def computeDocumentSymbols(text: String): List[DocumentSymbol] = {
-    val tree = interpreter.syntaxTree(text)
+    val tree = interpreter.syntaxTree(text, vars)
     buildDocumentSymbols(text, tree.nodes)
   }
 
@@ -742,7 +748,7 @@ class AslDocumentAnalyzer(
   }
 
   def computeHover(text: String, offset: Int): Option[Hover] = {
-    val tree = interpreter.syntaxTree(text)
+    val tree = interpreter.syntaxTree(text, vars)
     val flat = flattenNodes(tree.nodes)
     findNodeAt(tree.nodes, offset).flatMap {
       case wn @ WordNode(_, Some(word), stack, _) =>
@@ -999,7 +1005,7 @@ class AslDocumentAnalyzer(
     text: String,
     offset: Int
   ): Option[Location] = {
-    val tree = interpreter.syntaxTree(text)
+    val tree = interpreter.syntaxTree(text, vars)
     getVarNameAtCursor(tree.nodes, offset).flatMap { name =>
       findSetDefinition(tree.nodes, name, offset).map { span =>
         val range = new Range(offsetToPosition(text, span.start), offsetToPosition(text, span.end))
@@ -1096,7 +1102,7 @@ class AslDocumentAnalyzer(
 
   private def computeWordCompletions(text: String, offset: Int): List[CompletionItem] = {
     val beforeCursor = text.substring(0, math.min(offset, text.length))
-    val tree = interpreter.syntaxTree(beforeCursor)
+    val tree = interpreter.syntaxTree(beforeCursor, vars)
 
     // Determine if the user is in the middle of typing a word or has completed one
     val lastWordNode = tree.nodes.reverseIterator.collectFirst { case w: WordNode => w }
@@ -1382,7 +1388,7 @@ class AslDocumentAnalyzer(
     * integer array: [deltaLine, deltaStart, length, tokenType, tokenModifiers] per token.
     */
   def computeSemanticTokens(text: String): List[Integer] = {
-    val tree = interpreter.syntaxTree(text)
+    val tree = interpreter.syntaxTree(text, vars)
     val builder = List.newBuilder[Integer]
     // Build line start offset table for offset-to-line/col conversion
     val lineStarts = buildLineStarts(text)

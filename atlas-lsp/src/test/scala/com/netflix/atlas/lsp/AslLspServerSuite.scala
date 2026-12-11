@@ -658,6 +658,12 @@ class AslLspServerSuite extends FunSuite {
     assertEquals(errors, Nil, s"Unexpected errors: ${errors.mkString("; ")}")
   }
 
+  test("diagnostics: tz variable set by the graph API") {
+    val analyzer = new AslDocumentAnalyzer(Interpreter(StyleVocabulary.allWords))
+    assertEquals(analyzer.computeLspDiagnostics("tz,:get").size(), 0)
+    assertEquals(analyzer.computeLspDiagnostics("foo,:get").size(), 1)
+  }
+
   //
   // parameter mismatch diagnostics
   //
