@@ -494,6 +494,77 @@ class SyntaxTreeSuite extends FunSuite {
     intercept[IllegalStateException](small.execute("a,b,c,d,:drop"))
   }
 
+  private def assertWordError(expr: String, span: Span): Unit = {
+    val e = intercept[Exception](interpreter.execute(expr))
+    val tree = interpreter.syntaxTree(expr)
+    assertEquals(tree.diagnostics.map(d => d.span -> d.message), List(span -> e.getMessage))
+    val node = tree.nodes.collectFirst { case n: WordNode if n.token.span == span => n }
+    assertEquals(node.flatMap(_.diagnostic).map(_.message), Some(e.getMessage))
+  }
+
+  test("syntaxTree: word error, missing variable") {
+    assertWordError("k,:get", Span(2, 6))
+  }
+
+  test("syntaxTree: word error, bad index") {
+    assertWordError("a,1,:pick", Span(4, 9))
+  }
+
+  test("syntaxTree: word error, bad format argument") {
+    assertWordError("%d,(,x,),:format", Span(9, 16))
+  }
+
+  test("syntaxTree: word error, unknown word in call") {
+    assertWordError("(,:foo,),:call", Span(9, 14))
+  }
+
+  test("syntaxTree: word error, unknown word in each") {
+    assertWordError("(,a,),(,:foo,),:each", Span(15, 20))
+  }
+
+  test("syntaxTree: word error, stack keeps placeholder") {
+    val tree = interpreter.syntaxTree("k,:get,b")
+    assertEquals(tree.diagnostics.size, 1)
+    assertEquals(tree.stack, List("b", "<get:Any>"))
+  }
+
+  test("syntaxTree: word error, not repeated for placeholder") {
+    // The second :get fails on the placeholder from the first, which is not reported
+    val tree = interpreter.syntaxTree("k,:get,:get")
+    assertEquals(tree.diagnostics.map(_.span), List(Span(2, 6)))
+  }
+
+  test("syntaxTree: word error, literal that looks like a placeholder") {
+    val tree = interpreter.syntaxTree("<get:Any>,:get")
+    assertEquals(tree.diagnostics.map(_.span), List(Span(10, 14)))
+  }
+
+  test("syntaxTree: word error, not repeated for placeholder used in call") {
+    // The program for :call uses the placeholder below the list
+    val tree = interpreter.syntaxTree("k,:get,(,:get,),:call")
+    assertEquals(tree.diagnostics.map(_.span), List(Span(2, 6)))
+  }
+
+  test("syntaxTree: word error, exception without a message") {
+    val failWord = new Word {
+      def name: String = "fail"
+      def matches(stack: List[Any]): Boolean = true
+      def execute(context: Context): Context = throw new IllegalStateException()
+      def summary: String = ""
+      def signature: String = "--"
+      def examples: List[String] = Nil
+    }
+    val interp = Interpreter(StandardVocabulary.allWords :+ failWord)
+    val tree = interp.syntaxTree(":fail")
+    assertEquals(tree.diagnostics.map(_.message), List("java.lang.IllegalStateException"))
+  }
+
+  test("syntaxTree: word error, later errors still reported") {
+    // The placeholder is on the stack, but not an input to the failing :format
+    val tree = interpreter.syntaxTree("k,:get,%d,(,x,),:format")
+    assertEquals(tree.diagnostics.map(_.span), List(Span(2, 6), Span(16, 23)))
+  }
+
   test("syntaxTree: list followed by word") {
     val tree = interpreter.syntaxTree("(,a,b,),:dup")
     assertEquals(tree.diagnostics, Nil)
