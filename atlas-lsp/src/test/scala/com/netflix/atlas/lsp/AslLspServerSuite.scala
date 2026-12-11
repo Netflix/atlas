@@ -95,6 +95,29 @@ class AslLspServerSuite extends FunSuite {
     assert(!labels.contains(":dup"))
   }
 
+  test("completion: none inside unclosed comment") {
+    val server = newServer
+    val uri = "expr:comment-1"
+    openDocument(server, uri, "a,b,/* note ")
+    assertEquals(requestCompletion(server, uri, 12), Nil)
+  }
+
+  test("completion: none inside closed comment") {
+    val server = newServer
+    val uri = "expr:comment-2"
+    // Text before the cursor ends in an unclosed comment
+    openDocument(server, uri, "a,b,/* note */")
+    assertEquals(requestCompletion(server, uri, 8), Nil)
+  }
+
+  test("completion: offered after closed comment") {
+    val server = newServer
+    val uri = "expr:comment-3"
+    openDocument(server, uri, "a,b,/* note */,")
+    val labels = requestCompletion(server, uri, 15)
+    assert(labels.contains(":swap"))
+  }
+
   test("completion: words filtered by stack") {
     val server = newServer
     val uri = "expr:3"

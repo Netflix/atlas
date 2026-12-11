@@ -1100,9 +1100,20 @@ class AslDocumentAnalyzer(
     }
   }
 
+  private def endsInUnclosedComment(tree: SyntaxTree): Boolean = {
+    tree.nodes.lastOption.exists {
+      case CommentNode(t) => tree.diagnostics.exists(_.span.start == t.span.start)
+      case _              => false
+    }
+  }
+
   private def computeWordCompletions(text: String, offset: Int): List[CompletionItem] = {
     val beforeCursor = text.substring(0, math.min(offset, text.length))
     val tree = interpreter.syntaxTree(beforeCursor, vars)
+
+    // If the text before the cursor ends in a comment that is not closed, then the cursor is
+    // inside the comment and there is nothing to complete.
+    if (endsInUnclosedComment(tree)) return Nil
 
     // Determine if the user is in the middle of typing a word or has completed one
     val lastWordNode = tree.nodes.reverseIterator.collectFirst { case w: WordNode => w }

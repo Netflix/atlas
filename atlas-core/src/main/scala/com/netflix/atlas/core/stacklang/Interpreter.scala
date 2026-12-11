@@ -219,8 +219,13 @@ case class Interpreter(
     str: String,
     vars: Map[String, Any] = Map.empty
   ): SyntaxTree = {
-    val tokens = Interpreter.tokenize(str)
     val diagnostics = List.newBuilder[Diagnostic]
+    // A comment that is not closed is reported rather than thrown, so the rest of the tree
+    // is still available while the comment is being typed.
+    val tokens = Interpreter.tokenize(
+      str,
+      (span, msg) => diagnostics += Diagnostic(span, msg, Severity.Error)
+    )
     var stack: List[Any] = Nil
     var currentVars: Map[String, Any] = vars
     // Items moved off the stack by `:freeze`. Words don't see them, but they are put back
@@ -709,22 +714,34 @@ object Interpreter {
     * so that each fragment can be highlighted independently.
     */
   def tokenize(str: String): List[Token] = {
+    tokenize(str, (_, msg) => throw new IllegalStateException(msg))
+  }
+
+  /**
+    * Same as `tokenize(String)`, but problems with comments are passed to `onError` with the
+    * span of the delimiter. If it returns, then a comment that is not closed runs to the end of
+    * the string and a closing delimiter without an opening one is treated as part of a value.
+    */
+  private[stacklang] def tokenize(str: String, onError: (Span, String) => Unit): List[Token] = {
     val n = str.length
     val result = List.newBuilder[Token]
 
     // First pass: find comma positions that are outside comments
     val commaPositions = List.newBuilder[Int]
     var depth = 0
+    var commentStart = -1
     var i = 0
     while (i < n) {
       val c = str.charAt(i)
       if (c == '/' && i + 1 < n && str.charAt(i + 1) == '*') {
+        if (depth == 0) commentStart = i
         depth += 1
         i += 2
       } else if (c == '*' && i + 1 < n && str.charAt(i + 1) == '/') {
-        depth -= 1
-        if (depth < 0)
-          throw new IllegalStateException("unclosed comment")
+        if (depth == 0)
+          onError(Span(i, i + 2), "unmatched comment close")
+        else
+          depth -= 1
         i += 2
       } else {
         if (c == ',' && depth == 0)
@@ -733,7 +750,7 @@ object Interpreter {
       }
     }
     if (depth > 0)
-      throw new IllegalStateException("unclosed comment")
+      onError(Span(commentStart, commentStart + 2), "unclosed comment")
 
     // Second pass: process each comma-delimited segment
     val commas = commaPositions.result()
@@ -791,7 +808,10 @@ object Interpreter {
         while (
           i < segEnd && !(str.charAt(i) == '/' && i + 1 < segEnd && str.charAt(i + 1) == '*')
         ) {
-          i += 1
+          // A closing delimiter outside a comment has already been reported. Skip both chars
+          // so the '/' is not seen as the start of a comment, the same as the first pass.
+          if (str.charAt(i) == '*' && i + 1 < segEnd && str.charAt(i + 1) == '/') i += 2
+          else i += 1
         }
         // Trim whitespace from this fragment
         var s = fragStart

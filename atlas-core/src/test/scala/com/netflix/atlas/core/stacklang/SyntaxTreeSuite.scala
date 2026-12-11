@@ -165,6 +165,53 @@ class SyntaxTreeSuite extends FunSuite {
     }
   }
 
+  private def assertCommentError(expr: String, span: Span, msg: String): SyntaxTree = {
+    intercept[IllegalStateException](interpreter.execute(expr))
+    val tree = interpreter.syntaxTree(expr)
+    assertEquals(tree.diagnostics.map(d => d.span -> d.message), List(span -> msg))
+    tree
+  }
+
+  private def assertUnclosedComment(expr: String, span: Span): SyntaxTree = {
+    assertCommentError(expr, span, "unclosed comment")
+  }
+
+  private def assertUnmatchedClose(expr: String, span: Span): SyntaxTree = {
+    assertCommentError(expr, span, "unmatched comment close")
+  }
+
+  test("syntaxTree: unclosed comment") {
+    val tree = assertUnclosedComment("a,:dup,/*", Span(7, 9))
+    assertEquals(tree.stack, List("a", "a"))
+    assertEquals(tree.nodes.last, CommentNode(CommentToken("/*", Span(7, 9))))
+  }
+
+  test("syntaxTree: unclosed comment runs to end") {
+    val tree = assertUnclosedComment("a,/* b,:dup", Span(2, 4))
+    assertEquals(tree.stack, List("a"))
+    assertEquals(tree.nodes.last, CommentNode(CommentToken("/* b,:dup", Span(2, 11))))
+  }
+
+  test("syntaxTree: unclosed nested comment") {
+    val tree = assertUnclosedComment("a,/* /* b */,c", Span(2, 4))
+    assertEquals(tree.stack, List("a"))
+  }
+
+  test("syntaxTree: unmatched comment close") {
+    val tree = assertUnmatchedClose("a,*/,b", Span(2, 4))
+    assertEquals(tree.stack, List("b", "*/", "a"))
+  }
+
+  test("syntaxTree: unmatched comment close followed by star") {
+    val tree = assertUnmatchedClose("*/*,a", Span(0, 2))
+    assertEquals(tree.stack, List("a", "*/*"))
+  }
+
+  test("syntaxTree: unmatched comment close in value") {
+    val tree = assertUnmatchedClose("a*/b,:dup", Span(1, 3))
+    assertEquals(tree.stack, List("a*/b", "a*/b"))
+  }
+
   test("tokenize: source order preserved") {
     val tokens = Interpreter.tokenize("/*c1*/a,/*c2*/b")
     val starts = tokens.map(_.span.start)
