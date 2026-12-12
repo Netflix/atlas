@@ -620,20 +620,25 @@ object Ticks {
     */
   def time(s: Long, e: Long, zone: ZoneId, n: Int): List[TimeTick] = {
 
+    // The count is computed from the width of the axis and can be 0 for a narrow canvas. A
+    // negative count is treated as 0, which picks a major tick larger than the range so that
+    // at most one label is shown. Otherwise the step for the years below could be negative.
+    val count = math.max(0, n)
+
     // To keep even placement of major grid lines the shift amount for the timezone is computed
     // based on the start. If there is a change such as DST during the interval, then labels
     // after the change may be on less significant boundaries.
     val shift = zone.getRules.getOffset(Instant.ofEpochMilli(s)).getTotalSeconds * 1000L
 
     val dur = e - s
-    val candidates = timeTickSizes.filter(t => dur / t._1 <= n)
+    val candidates = timeTickSizes.filter(t => dur / t._1 <= count)
     if (candidates.nonEmpty) {
       val (major, minor) = candidates.head
       val ticks = List.newBuilder[TimeTick]
 
       val zs = s + shift
       val ze = e + shift
-      var pos = zs / major * major
+      var pos = Math.floorDiv(zs, major) * major
       while (pos <= ze) {
         if (pos >= zs) ticks += TimeTick(pos - shift, zone, pos % major == 0L)
         pos += minor
@@ -644,11 +649,12 @@ object Ticks {
       val end = LocalDateTime.ofInstant(Instant.ofEpochMilli(e), zone).toLocalDate
       val days = dur / (24 * 60 * 60 * 1000L)
       val (amount, unit, fmt) = days match {
-        case d if d <= n       => (1L, ChronoUnit.DAYS, defaultTimeFmt)
-        case d if d / 30 <= n  => (1L, ChronoUnit.MONTHS, monthTimeFmt)
-        case d if d / 90 <= n  => (3L, ChronoUnit.MONTHS, monthTimeFmt)
-        case d if d / 365 <= n => (1L, ChronoUnit.YEARS, yearTimeFmt)
-        case d                 => (d / (n * 365), ChronoUnit.YEARS, yearTimeFmt)
+        case d if d <= count       => (1L, ChronoUnit.DAYS, defaultTimeFmt)
+        case d if d / 30 <= count  => (1L, ChronoUnit.MONTHS, monthTimeFmt)
+        case d if d / 90 <= count  => (3L, ChronoUnit.MONTHS, monthTimeFmt)
+        case d if d / 365 <= count => (1L, ChronoUnit.YEARS, yearTimeFmt)
+        // At least 1 to avoid dividing by zero, and a Long to avoid overflow for a large count
+        case d => (d / (math.max(1, count) * 365L), ChronoUnit.YEARS, yearTimeFmt)
       }
 
       val ticks = List.newBuilder[TimeTick]

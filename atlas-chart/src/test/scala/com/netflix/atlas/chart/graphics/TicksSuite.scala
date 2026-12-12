@@ -775,6 +775,34 @@ class TicksSuite extends FunSuite {
     assertEquals(ticks.size, 6)
   }
 
+  test("time: start before epoch") {
+    // Ticks between the start and the first major boundary after it should not be skipped
+    val ticks = Ticks.time(-150000L, 150000L, ZoneOffset.UTC, 5)
+    assertEquals(ticks.head.timestamp, -150000L)
+    assertEquals(ticks.size, 31)
+    assertEquals(
+      ticks.filter(_.major).map(_.timestamp),
+      List(-120000L, -60000L, 0L, 60000L, 120000L)
+    )
+  }
+
+  test("time: count of 0 or less") {
+    // A canvas narrower than one tick label gives a count of 0
+    val s = 0L
+    val day = 86400000L
+    val durations = List(1000L * 60, day, 30 * day, 400 * day, 3 * 365 * day, 50 * 365 * day)
+    durations.foreach { d =>
+      val expected = Ticks.time(s, s + d, ZoneOffset.UTC, 0)
+      assert(expected.nonEmpty, s"duration $d")
+      // At most one label for ranges that use the tick sizes. Longer ranges step by years,
+      // and can get two.
+      if (d <= 30 * day) assert(expected.count(_.major) <= 1, s"duration $d")
+      List(-1, Int.MinValue).foreach { n =>
+        assertEquals(Ticks.time(s, s + d, ZoneOffset.UTC, n), expected, s"duration $d, count $n")
+      }
+    }
+  }
+
   test("time: since 1970") {
     val s = 0L
     val e = 1498751868000L
