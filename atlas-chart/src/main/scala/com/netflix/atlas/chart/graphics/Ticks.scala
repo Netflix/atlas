@@ -251,11 +251,10 @@ object Ticks {
     * Uses decimal unit prefixes.
     */
   def value(v1: Double, v2: Double, n: Int, scale: Scale = Scale.LINEAR): List[ValueTick] = {
-    val r = validateAndGetRange(v1, v2)
-
     if (scale == Scale.LOG_LINEAR) {
       logLinear(v1, v2, n)
     } else {
+      val r = validateAndGetRange(v1, v2)
       valueTickSizes
         .find(t => r / t._1 <= n && isRepresentable(v1, v2, t))
         .fold(sciTicks(v1, v2))(t => decimalTicks(v1, v2, n, t, scale))
@@ -263,11 +262,15 @@ object Ticks {
   }
 
   def logLinear(v1: Double, v2: Double, n: Int): List[ValueTick] = {
+    // Check the bounds when called directly, not only through `value`. With an infinite bound
+    // the bucket index overflows and the range of buckets is too large to build.
+    validateAndGetRange(v1, v2)
     val s = LogLinear.bucketIndex(v1)
     val e = LogLinear.bucketIndex(v2)
     val posAndNeg = s < 0 && e > 0
     val numBuckets = e - s
-    val majorMod = math.max(1, ((numBuckets / 9) + n - 1) / n * 9)
+    // Small axes can ask for zero ticks, avoid dividing by zero
+    val majorMod = math.max(1, ((numBuckets / 9) + n - 1) / math.max(1, n) * 9)
     def idx(i: Int) = if (i < 0) -i - 1 else i
     def isMajor(i: Int) = {
       if (numBuckets <= n)
