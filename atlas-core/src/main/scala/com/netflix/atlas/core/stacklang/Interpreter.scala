@@ -871,35 +871,29 @@ object Interpreter {
 
   /**
     * Remove comment strings from the expression. Comments have the form `/* ... */`
-    * and can be nested for example `/* outer /* /*nested*/ text */ text */`.
+    * and can be nested for example `/* outer /* /*nested*/ text */ text */`. A comment that
+    * is not closed, or a closing delimiter without an opening one, is an error. The string is
+    * scanned the same way as `tokenize`, so both find the same errors.
     */
   def stripComments(str: String): String = {
-    val pos = str.indexOf("/*")
-    if (pos < 0) {
-      if (str.contains("*/"))
-        throw new IllegalStateException("unclosed comment")
-      str
-    } else {
-      stripCommentsImpl(str, pos)
-    }
+    if (str.indexOf("/*") < 0 && str.indexOf("*/") < 0) str else stripCommentsImpl(str)
   }
 
-  private def stripCommentsImpl(str: String, pos: Int): String = {
+  private def stripCommentsImpl(str: String): String = {
     val n = str.length
     val builder = new java.lang.StringBuilder(n)
-    builder.append(str, 0, pos)
-    var depth = 1
-    var i = pos + 2
+    var depth = 0
+    var i = 0
     while (i < n) {
       val c = str.charAt(i)
       if (c == '/' && i + 1 < n && str.charAt(i + 1) == '*') {
         depth += 1
         i += 2
       } else if (c == '*' && i + 1 < n && str.charAt(i + 1) == '/') {
-        depth -= 1
-        if (depth < 0) {
-          throw new IllegalStateException("unclosed comment")
+        if (depth == 0) {
+          throw new IllegalStateException("unmatched comment close")
         }
+        depth -= 1
         i += 2
       } else {
         if (depth == 0) {
