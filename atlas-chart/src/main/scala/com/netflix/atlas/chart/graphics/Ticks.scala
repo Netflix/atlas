@@ -257,7 +257,7 @@ object Ticks {
       logLinear(v1, v2, n)
     } else {
       valueTickSizes
-        .find(t => r / t._1 <= n)
+        .find(t => r / t._1 <= n && isRepresentable(v1, v2, t))
         .fold(sciTicks(v1, v2))(t => decimalTicks(v1, v2, n, t, scale))
     }
   }
@@ -315,7 +315,7 @@ object Ticks {
     val r = validateAndGetRange(v1, v2)
 
     binaryValueTickSizes
-      .find(t => r / t._1 <= n)
+      .find(t => r / t._1 <= n && isRepresentable(v1, v2, t))
       .fold(sciTicks(v1, v2))(t => binaryTicks(v1, v2, t))
   }
 
@@ -323,7 +323,7 @@ object Ticks {
     val r = validateAndGetRange(v1, v2)
 
     durationValueTickSizes
-      .find(t => r / t._1 <= n)
+      .find(t => r / t._1 <= n && isRepresentable(v1, v2, t))
       .fold(sciTicks(v1, v2))(t => durationTicks(v1, v2, t))
   }
 
@@ -365,6 +365,32 @@ object Ticks {
     require(v1 <= v2, s"v1 must be less than v2 ($v1 > $v2)")
     val range = v2 - v1
     if (range < 1e-12) 1.0 else range
+  }
+
+  /**
+    * Check that the minor tick size is larger than the spacing of doubles at the bounds. If
+    * not, then the ticks can't be computed: `base + pos * minor` doesn't change from one step
+    * to the next, and the rounded base can be far from `v1` relative to the step, so the loop
+    * would add a very large number of copies of the same tick.
+    */
+  private def isRepresentable(v1: Double, v2: Double, t: (Double, Double, Int)): Boolean = {
+    t._2 > math.ulp(math.max(math.abs(v1), math.abs(v2)))
+  }
+
+  /**
+    * Remove ticks with the same value as the previous one. For a range only a few times the
+    * spacing of doubles, neighboring positions can round to the same double. If one of the
+    * duplicates is a major tick, then the major tick is kept so its label isn't lost.
+    */
+  private def distinctTicks(ticks: List[ValueTick]): List[ValueTick] = {
+    ticks
+      .foldLeft(List.empty[ValueTick]) {
+        case (prev :: acc, tick) if tick.v == prev.v =>
+          (if (tick.major && !prev.major) tick else prev) :: acc
+        case (acc, tick) =>
+          tick :: acc
+      }
+      .reverse
   }
 
   private def sciTicks(v1: Double, v2: Double): List[ValueTick] = {
@@ -447,7 +473,11 @@ object Ticks {
       }
       pos += 1
     }
-    val ts = ticks.result()
+    val ts = distinctTicks(ticks.result())
+
+    // No position may be within the range: the rounded base can be just above v1, or the
+    // range can be smaller than the minor step (e.g. ranges below 1e-12)
+    if (ts.isEmpty) return sciTicks(v1, v2)
 
     val useOffset = majorLabelDuplication(ts)
     if (useOffset) ts.map(t => t.copy(offset = base, labelOpt = None)) else ts
@@ -516,7 +546,7 @@ object Ticks {
       }
       pos += 1
     }
-    val ts = ticks.result()
+    val ts = distinctTicks(ticks.result())
 
     if (ts.isEmpty) {
       List(ValueTick(v1, v1), ValueTick(v2, v1))
@@ -554,7 +584,11 @@ object Ticks {
       }
       pos += 1
     }
-    val ts = ticks.result()
+    val ts = distinctTicks(ticks.result())
+
+    // No position may be within the range: the rounded base can be just above v1, or the
+    // range can be smaller than the minor step (e.g. ranges below 1e-12)
+    if (ts.isEmpty) return sciTicks(v1, v2)
 
     val useOffset = majorLabelDuplication(ts)
     if (useOffset) {
