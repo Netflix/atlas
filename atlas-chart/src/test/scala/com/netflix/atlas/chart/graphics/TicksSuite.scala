@@ -40,6 +40,41 @@ class TicksSuite extends FunSuite {
     checkForDuplicates(ticks)
   }
 
+  private def checkPrecisionLimited(ticks: List[ValueTick], v1: Double, v2: Double): Unit = {
+    assert(ticks.nonEmpty, "no ticks")
+    assert(ticks.size <= 2 || ticks.map(_.v).distinct.size == ticks.size, "repeated ticks")
+    ticks.foreach(t => assert(t.v >= v1 && t.v <= v2, s"tick ${t.v} outside [$v1, $v2]"))
+  }
+
+  // Values large enough that the spacing of doubles is larger than the smallest tick sizes
+  private val largeValues = List(-7.41e22, 7.41e22, -1e30, 1e30, -3e18, 831349849686.3519)
+
+  test("values: flat line at large magnitude") {
+    for (v <- largeValues; scale <- List(Scale.LINEAR, Scale.SQRT, Scale.LOGARITHMIC)) {
+      checkPrecisionLimited(Ticks.value(v, v, 8, scale), v, v)
+    }
+  }
+
+  test("binary: flat line at large magnitude") {
+    for (v <- largeValues) {
+      checkPrecisionLimited(Ticks.binary(v, v, 8), v, v)
+    }
+  }
+
+  test("duration: flat line at large magnitude") {
+    for (v <- largeValues) {
+      checkPrecisionLimited(Ticks.duration(v, v, 8), v, v)
+    }
+  }
+
+  test("values: range a few times the spacing of doubles") {
+    val v1 = 831349849686.3519
+    val v2 = 831349849686.3546
+    val ticks = Ticks.value(v1, v2, 8)
+    checkPrecisionLimited(ticks, v1, v2)
+    assertEquals(ticks.map(_.v).distinct.size, ticks.size)
+  }
+
   test("values [0.0, 100.0]") {
     val ticks = Ticks.value(0.0, 100.0, 5)
     sanityCheck(ticks)
@@ -670,7 +705,8 @@ class TicksSuite extends FunSuite {
   test("duration [1.0e-13, 1.0e-12]") {
     val ticks = Ticks.duration(1.0e-13, 1.0e-12, 5)
     sanityCheck(ticks)
-    assertEquals(ticks.size, 0)
+    // No tick size fits within the range, so the ends are used
+    assertEquals(ticks.map(_.v), List(1.0e-13, 1.0e-12))
   }
 
   test("duration [1.0e-12, 1.0e-9]") {
