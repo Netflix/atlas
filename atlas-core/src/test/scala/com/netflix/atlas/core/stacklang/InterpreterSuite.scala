@@ -438,18 +438,18 @@ class InterpreterSuite extends FunSuite {
     assertEquals(e.getMessage, "unclosed comment")
   }
 
-  test("stripComments: unclosed comment end throws") {
+  test("stripComments: unmatched comment close throws") {
     val e = intercept[IllegalStateException] {
       Interpreter.stripComments("a,b*/ unclosed")
     }
-    assertEquals(e.getMessage, "unclosed comment")
+    assertEquals(e.getMessage, "unmatched comment close")
   }
 
   test("stripComments: nested comments with unmatched close") {
     val e = intercept[IllegalStateException] {
       Interpreter.stripComments("a/* outer /* inner */ */ still */,b")
     }
-    assertEquals(e.getMessage, "unclosed comment")
+    assertEquals(e.getMessage, "unmatched comment close")
   }
 
   test("stripComments: comment symbol in regex") {
@@ -482,7 +482,42 @@ class InterpreterSuite extends FunSuite {
     val e = intercept[IllegalStateException] {
       Interpreter.stripComments("a*/b")
     }
-    assertEquals(e.getMessage, "unclosed comment")
+    assertEquals(e.getMessage, "unmatched comment close")
+  }
+
+  test("stripComments: closing delimiter before a comment throws") {
+    // The text before the first comment is checked too
+    val e = intercept[IllegalStateException] {
+      Interpreter.stripComments("a*/b,/*c*/")
+    }
+    assertEquals(e.getMessage, "unmatched comment close")
+  }
+
+  test("stripComments: closing delimiter after a comment throws") {
+    val e = intercept[IllegalStateException] {
+      Interpreter.stripComments("/*c*/,a*/b")
+    }
+    assertEquals(e.getMessage, "unmatched comment close")
+  }
+
+  test("stripComments: same errors as tokenize") {
+    val exprs = List(
+      "a,b",
+      "a/*c*/b",
+      "a*/b",
+      "a*/b,/*c*/",
+      "/*c*/,a*/b",
+      "*/*",
+      "/*/",
+      "a/*b",
+      "/* /* */",
+      "/**/*/"
+    )
+    exprs.foreach { expr =>
+      val strip = scala.util.Try(Interpreter.stripComments(expr)).failed.toOption.map(_.getMessage)
+      val tokens = scala.util.Try(Interpreter.tokenize(expr)).failed.toOption.map(_.getMessage)
+      assertEquals(strip, tokens, expr)
+    }
   }
 }
 
