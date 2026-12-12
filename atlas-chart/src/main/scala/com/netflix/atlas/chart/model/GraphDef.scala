@@ -95,9 +95,13 @@ case class GraphDef(
   renderingHints: Set[String] = Set.empty
 ) {
 
-  /** Total number of lines for all plots. */
+  /**
+    * Total number of lines for all plots that are listed in the legend. Lines with the
+    * heatmap style are not included, they are shown as a single heatmap legend entry. That
+    * entry is not counted either, it is outside of the limit on the number of entries.
+    */
   val numLines: Int = plots.foldLeft(0) { (acc, p) =>
-    acc + p.data.size
+    acc + p.legendData.size
   }
 
   require(timezones.nonEmpty, "at least one timezone must be specified for the chart")

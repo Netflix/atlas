@@ -42,4 +42,28 @@ class GraphDefSuite extends FunSuite {
   }
 
   test("to_from_json") {}
+
+  private def graphDef(plots: PlotDef*): GraphDef = {
+    GraphDef(
+      startTime = java.time.Instant.ofEpochMilli(0L),
+      endTime = java.time.Instant.ofEpochMilli(step * 10L),
+      plots = plots.toList
+    )
+  }
+
+  test("numLines") {
+    val lines = label(constantSeriesDef(1), constantSeriesDef(2), constantSeriesDef(3))
+    assertEquals(graphDef(PlotDef(lines)).numLines, 3)
+    assertEquals(graphDef(PlotDef(lines), PlotDef(lines.take(1))).numLines, 4)
+  }
+
+  test("numLines does not count heatmap lines, they are not listed in the legend") {
+    val heatmap = label(constantSeriesDef(1), constantSeriesDef(2))
+      .map(_.copy(lineStyle = LineStyle.HEATMAP))
+    val lines = label(constantSeriesDef(3))
+    val plot = PlotDef(heatmap ::: lines)
+    assertEquals(plot.legendData.size, 1)
+    assertEquals(graphDef(plot).numLines, 1)
+    assertEquals(graphDef(PlotDef(heatmap), PlotDef(lines)).numLines, 1)
+  }
 }
