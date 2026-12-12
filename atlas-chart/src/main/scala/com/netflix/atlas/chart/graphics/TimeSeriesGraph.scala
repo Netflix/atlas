@@ -27,17 +27,35 @@ import com.netflix.atlas.chart.model.LineStyle
   */
 case class TimeSeriesGraph(graphDef: GraphDef) extends Element with FixedHeight with FixedWidth {
 
-  override def height: Int = {
+  /** Requested height of the canvas, limited to the range that is supported. */
+  private def clampedHeight: Int = {
     val max = GraphConstants.MaxHeight
-    val h =
-      if (graphDef.height > max) max
-      else {
-        val min = GraphConstants.MinCanvasHeight
-        if (graphDef.height < min) min else graphDef.height
-      }
+    if (graphDef.height > max) max
+    else {
+      val min = GraphConstants.MinCanvasHeight
+      if (graphDef.height < min) min else graphDef.height
+    }
+  }
+
+  override def height: Int = {
+    val h = clampedHeight
     if (graphDef.onlyGraph || graphDef.layout.isFixedHeight) h
     else {
       h + timeAxes.map(_.height).sum
+    }
+  }
+
+  /**
+    * Height in pixels of the area that the lines, grid, and value axes are drawn in. This
+    * needs to match the range that `draw` uses, so elements that need it before drawing, such
+    * as the cells of a heatmap, have the same ticks as the value axis. With a fixed height
+    * or only the graph, the time axes are inside of the height rather than added to it.
+    */
+  private def canvasHeight: Int = {
+    if (graphDef.onlyGraph || graphDef.layout.isFixedHeight) {
+      clampedHeight - timeAxisH * timeAxes.size
+    } else {
+      clampedHeight
     }
   }
 
@@ -73,6 +91,9 @@ case class TimeSeriesGraph(graphDef: GraphDef) extends Element with FixedHeight 
 
   val timeAxis: TimeAxis = timeAxes.head
 
+  /** Height reserved for each time axis, shared by `canvasHeight` and `draw`. */
+  private def timeAxisH: Int = if (graphDef.onlyGraph) 10 else timeAxis.height
+
   val yaxes: List[ValueAxis] = graphDef.plots.zipWithIndex.map {
     case (plot, i) =>
       val bounds = plot.bounds(start, end)
@@ -91,7 +112,7 @@ case class TimeSeriesGraph(graphDef: GraphDef) extends Element with FixedHeight 
           val heatmapData = plot.heatmapLines
           if (heatmapData.nonEmpty) {
             val settings = plot.heatmap.getOrElse(HeatmapDef())
-            val heatmap = Heatmap(settings, heatmapData, timeAxis, axis, graphDef.height)
+            val heatmap = Heatmap(settings, heatmapData, timeAxis, axis, canvasHeight)
             Some(i -> heatmap)
           } else {
             None
@@ -120,7 +141,6 @@ case class TimeSeriesGraph(graphDef: GraphDef) extends Element with FixedHeight 
     val leftOffset = if (showAxes) leftAxisW else TimeSeriesGraph.minRightSidePadding
     val rightOffset = if (showAxes) rightSideW else TimeSeriesGraph.minRightSidePadding
 
-    val timeAxisH = if (graphDef.onlyGraph) 10 else timeAxis.height
     val timeGrid = TimeGrid(timeAxis, graphDef.theme.majorGrid.line, graphDef.theme.minorGrid.line)
 
     val chartEnd = y2 - timeAxisH * timeAxes.size
