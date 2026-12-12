@@ -179,7 +179,8 @@ case class Heatmap(
   }
 
   private def computeCounts(): Array[Array[Double]] = {
-    val w = ((end - start) / step).toInt
+    // Round up so a last partial step has a column, the loop below includes any t < end
+    val w = ((end - start + step - 1) / step).toInt
     val h = yTicks.length + 1
     val counts = Array.fill(w, h)(0.0)
 
