@@ -750,6 +750,25 @@ class TicksSuite extends FunSuite {
     assertEquals(ticks.last.label, "2h")
   }
 
+  test("logLinear: invalid bounds") {
+    val bounds = List(
+      0.0                     -> Double.PositiveInfinity,
+      Double.NegativeInfinity -> 0.0,
+      Double.NaN              -> 1.0,
+      0.0                     -> Double.NaN,
+      2.0                     -> 1.0
+    )
+    bounds.foreach {
+      case (v1, v2) =>
+        intercept[IllegalArgumentException](Ticks.logLinear(v1, v2, 5))
+    }
+  }
+
+  test("logLinear: zero ticks requested") {
+    val ticks = Ticks.logLinear(0.0, 1e12, 0)
+    assert(ticks.nonEmpty)
+  }
+
   test("log-linear [0, 1e12], include all") {
     val ticks = Ticks.logLinear(0.0, 1e12, 30)
     assertEquals(ticks.size, 190)
