@@ -23,6 +23,7 @@ import com.netflix.atlas.chart.model.PlotDef
 import com.netflix.atlas.core.model.ArrayTimeSeq
 import com.netflix.atlas.core.model.DsType
 import com.netflix.atlas.core.model.TimeSeries
+import com.netflix.atlas.json3.Json
 import munit.FunSuite
 
 import java.io.ByteArrayInputStream
@@ -122,6 +123,37 @@ class JsonCodecSuite extends FunSuite {
           .toList
         assertEquals(actual, expected, s"height=$height layout=$layout")
       }
+    }
+  }
+
+  test("encode - heatmap columns use the step of the heatmap lines") {
+    // Hand built graph where the step of the line is not the step of the graph, the image
+    // draws a column for each step of the line
+    val lineStep = 120_000L
+    val values = Array.tabulate(5)(i => i * 100.0)
+    val seq = new ArrayTimeSeq(DsType.Gauge, 0L, lineStep, values)
+    val line = LineDef(TimeSeries(Map("name" -> "a"), seq), lineStyle = LineStyle.HEATMAP)
+    val gdef = GraphDef(
+      plots = List(PlotDef(List(line))),
+      startTime = Instant.ofEpochMilli(0L),
+      endTime = Instant.ofEpochMilli(lineStep * 5L),
+      step = 60_000L,
+      renderingHints = Set("no-image")
+    )
+    val heatmap = new DefaultGraphEngine().createGraph(gdef).heatmaps(0)
+    assertEquals(heatmap.step, lineStep)
+
+    // One column for each step of the line, with the same counts as the image uses
+    val entries = Json.decode[List[Map[String, Any]]](JsonCodec.encode(gdef))
+    val data = entries.find(_.get("type").contains("heatmap")).get("data")
+    val columns = data.asInstanceOf[Map[String, Any]]("values").asInstanceOf[List[List[Number]]]
+    assertEquals(columns.size, 5)
+    columns.zipWithIndex.foreach {
+      case (column, i) =>
+        val expected = (0 until heatmap.numberOfValueBuckets).map { y =>
+          heatmap.count(i * lineStep, y)
+        }
+        assertEquals(column.map(_.doubleValue()), expected.toList, s"column $i")
     }
   }
 }
