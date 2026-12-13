@@ -143,8 +143,8 @@ object Scales {
   /** Invert the log10 operation. */
   private def pow10(value: Double): Double = {
     value match {
-      case v if v > 0.0 => math.pow(10, v) + 1.0
-      case v if v < 0.0 => -math.pow(10, -v) - 1.0
+      case v if v > 0.0 => math.pow(10, v) - 1.0
+      case v if v < 0.0 => -(math.pow(10, -v) - 1.0)
       case _            => 0.0
     }
   }
