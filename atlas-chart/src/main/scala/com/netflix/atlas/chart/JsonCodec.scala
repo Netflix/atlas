@@ -23,6 +23,7 @@ import java.time.ZoneId
 import java.util.Base64
 import scala.util.Using
 import com.netflix.atlas.chart.graphics.ChartSettings
+import com.netflix.atlas.chart.graphics.Heatmap
 import com.netflix.atlas.chart.model.*
 import com.netflix.atlas.chart.util.PngImage
 import com.netflix.atlas.core.model.ArrayTimeSeq
@@ -96,10 +97,14 @@ object JsonCodec {
     gen.writeStartArray()
     writeGraphImage(gen, config)
     writeGraphDefMetadata(gen, config)
+    // Use the heatmaps of the graph that is used for the image so the ticks are the same
+    val heatmaps =
+      if (config.plots.exists(_.heatmapLines.nonEmpty)) pngEngine.createGraph(config).heatmaps
+      else Map.empty[Int, Heatmap]
     config.plots.zipWithIndex.foreach {
       case (plot, i) =>
         writePlotDefMetadata(gen, plot, i)
-        writeHeatmapDef(gen, config, plot, i)
+        writeHeatmapDef(gen, config, heatmaps.get(i), i)
     }
     config.plots.zipWithIndex.foreach {
       case (plot, i) =>
@@ -195,8 +200,13 @@ object JsonCodec {
     gen.writeEndObject()
   }
 
-  private def writeHeatmapDef(gen: JsonGenerator, graph: GraphDef, plot: PlotDef, id: Int): Unit = {
-    plot.heatmapData(graph).foreach { heatmap =>
+  private def writeHeatmapDef(
+    gen: JsonGenerator,
+    graph: GraphDef,
+    heatmapData: Option[Heatmap],
+    id: Int
+  ): Unit = {
+    heatmapData.foreach { heatmap =>
       gen.writeStartObject()
       gen.writeStringProperty("type", "heatmap")
       gen.writeNumberProperty("plot", id)

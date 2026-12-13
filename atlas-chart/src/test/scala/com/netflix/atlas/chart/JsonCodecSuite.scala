@@ -18,7 +18,10 @@ package com.netflix.atlas.chart
 import com.netflix.atlas.chart.model.GraphDef
 import com.netflix.atlas.chart.model.Layout
 import com.netflix.atlas.chart.model.LineDef
+import com.netflix.atlas.chart.model.LineStyle
 import com.netflix.atlas.chart.model.PlotDef
+import com.netflix.atlas.core.model.ArrayTimeSeq
+import com.netflix.atlas.core.model.DsType
 import com.netflix.atlas.core.model.TimeSeries
 import munit.FunSuite
 
@@ -89,5 +92,36 @@ class JsonCodecSuite extends FunSuite {
     val gdef = graphDef(Set("no-image"))
     val str = JsonCodec.encode(gdef)
     assert(!str.contains(""""type":"graph-image""""))
+  }
+
+  test("encode - heatmap yTicks match the image for any height and layout") {
+    val step = 60_000L
+    val values = Array.tabulate(10)(i => i * 100.0)
+    val seq = new ArrayTimeSeq(DsType.Gauge, 0L, step, values)
+    val line = LineDef(TimeSeries(Map("name" -> "a"), seq), lineStyle = LineStyle.HEATMAP)
+    List(0, 40, 64, 200, 1500).foreach { height =>
+      Layout.values().foreach { layout =>
+        val gdef = GraphDef(
+          plots = List(PlotDef(List(line))),
+          startTime = Instant.ofEpochMilli(0L),
+          endTime = Instant.ofEpochMilli(step * 10L),
+          height = height,
+          layout = layout,
+          title = Some("heatmap"),
+          renderingHints = Set("no-image")
+        )
+        // Same graph that is used to render the image, includes space for the title
+        val expected =
+          new DefaultGraphEngine().createGraph(gdef).heatmaps(0).yTicks.map(_.label).toList
+        val json = JsonCodec.encode(gdef)
+        val actual = "\"label\": ?\"([^\"]*)\"".r
+          .findAllMatchIn(
+            json.substring(json.indexOf("\"yTicks\""), json.indexOf("\"colorTicks\""))
+          )
+          .map(_.group(1))
+          .toList
+        assertEquals(actual, expected, s"height=$height layout=$layout")
+      }
+    }
   }
 }
