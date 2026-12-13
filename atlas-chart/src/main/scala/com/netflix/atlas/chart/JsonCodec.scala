@@ -104,7 +104,7 @@ object JsonCodec {
     config.plots.zipWithIndex.foreach {
       case (plot, i) =>
         writePlotDefMetadata(gen, plot, i)
-        writeHeatmapDef(gen, config, heatmaps.get(i), i)
+        writeHeatmapDef(gen, heatmaps.get(i), i)
     }
     config.plots.zipWithIndex.foreach {
       case (plot, i) =>
@@ -200,12 +200,7 @@ object JsonCodec {
     gen.writeEndObject()
   }
 
-  private def writeHeatmapDef(
-    gen: JsonGenerator,
-    graph: GraphDef,
-    heatmapData: Option[Heatmap],
-    id: Int
-  ): Unit = {
+  private def writeHeatmapDef(gen: JsonGenerator, heatmapData: Option[Heatmap], id: Int): Unit = {
     heatmapData.foreach { heatmap =>
       gen.writeStartObject()
       gen.writeStringProperty("type", "heatmap")
@@ -266,7 +261,7 @@ object JsonCodec {
           y += 1
         }
         gen.writeEndArray()
-        t += graph.step
+        t += heatmap.step
       }
       gen.writeEndArray()
       gen.writeEndObject()
