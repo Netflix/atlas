@@ -52,11 +52,9 @@ object Fonts {
     * the font rendering causing diffs.
     */
   def shouldRunTests: Boolean = {
-    // May work on others, but 15 is the earliest confirmed to have consistent rendering
-    // at this point
-    val isAtLeastJdk15 = System.getProperty("java.specification.version").toDouble >= 15.0
-    val isMacOS = System.getProperty("os.name") == "Mac OS X"
-    val isArm = System.getProperty("os.arch") == "aarch64"
-    isAtLeastJdk15 && isMacOS && isArm
+    // May work on others, but the reference images are only checked on JDK 25 and later
+    val isAtLeastJdk25 = System.getProperty("java.specification.version").toDouble >= 25.0
+    val isLinux = System.getProperty("os.name") == "Linux"
+    isAtLeastJdk25 && isLinux
   }
 }
