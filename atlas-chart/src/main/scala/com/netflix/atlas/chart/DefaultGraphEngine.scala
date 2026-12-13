@@ -71,12 +71,7 @@ class DefaultGraphEngine extends PngGraphEngine {
 
     val belowCanvas = List.newBuilder[Element]
     if (config.showLegend) {
-      val entriesPerPlot =
-        if (config.numLines <= GraphConstants.MaxLinesInLegend) {
-          GraphConstants.MaxLinesInLegend
-        } else {
-          GraphConstants.MaxLinesInLegend / config.plots.size
-        }
+      val entriesPerPlot = legendEntriesPerPlot(config)
       val showStats = config.showLegendStats && graph.width >= ChartSettings.minWidthForStats
       belowCanvas += HorizontalPadding(5)
       if (config.plots.size > 1) {
@@ -245,6 +240,20 @@ class DefaultGraphEngine extends PngGraphEngine {
     val hoffset =
       if (config.layout.isFixedHeight) height(aboveCanvas, config.width) else 0
     TimeSeriesGraph(config.copy(height = config.height - hoffset))
+  }
+
+  /**
+    * Maximum number of legend entries for each plot. If all of the lines fit within the limit,
+    * then each plot can use all of it. Otherwise, the limit is shared by the plots that list
+    * entries, a plot with only heatmap lines does not take a share.
+    */
+  private[chart] def legendEntriesPerPlot(config: GraphDef): Int = {
+    val max = GraphConstants.MaxLinesInLegend
+    if (config.numLines <= max) {
+      max
+    } else {
+      math.max(1, max / config.plots.count(_.legendData.nonEmpty))
+    }
   }
 
   private def height(elements: List[Element], w: Int): Int = {
