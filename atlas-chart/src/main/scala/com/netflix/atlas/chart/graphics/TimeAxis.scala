@@ -90,14 +90,15 @@ case class TimeAxis(
     style.withAlpha(alpha).configure(g)
     g.drawLine(x1, y1, x2, y1)
 
-    style.configure(g)
     val xscale = scale(x1, x2)
     val majorTicks = ticks(x1, x2).filter(_.major)
     var indicatedTransition = false
     majorTicks.foreach { tick =>
       val px = xscale(tick.timestamp)
       if (px >= x1 && px <= x2) {
-        // Vertical tick mark
+        // Vertical tick mark. The style is set each time because the label for a daylight
+        // saving change is drawn in another color.
+        style.configure(g)
         g.drawLine(px, y1, px, y1 + 4)
 
         // Label for the tick mark
