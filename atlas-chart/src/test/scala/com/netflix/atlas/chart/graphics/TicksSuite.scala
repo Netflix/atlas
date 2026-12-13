@@ -794,6 +794,15 @@ class TicksSuite extends FunSuite {
     assertEquals(ticks.size, 6)
   }
 
+  test("simple: logarithmic") {
+    // The ticks are the inverse of the forward log mapping used for the heatmap colors
+    val ticks = Ticks.simple(0.0, 99.0, 2, Scale.LOGARITHMIC)
+    assertEquals(ticks.size, 3)
+    assertEqualsDouble(ticks(0).v, 0.0, 1e-9)
+    assertEqualsDouble(ticks(1).v, 9.0, 1e-9)
+    assertEqualsDouble(ticks(2).v, 99.0, 1e-9)
+  }
+
   test("time: start before epoch") {
     // Ticks between the start and the first major boundary after it should not be skipped
     val ticks = Ticks.time(-150000L, 150000L, ZoneOffset.UTC, 5)

@@ -103,6 +103,46 @@ class ScalesSuite extends FunSuite {
     assertEquals(scale(3e-9), 37)
   }
 
+  test("invertedLogarithmic positive") {
+    val scale = Scales.invertedLogarithmic(0.0, 99.0, 0, 100)
+    assertEquals(scale(0), 0.0)
+    assertEqualsDouble(scale(1), math.pow(10, 0.02) - 1.0, 1e-9)
+    assertEqualsDouble(scale(50), 9.0, 1e-9)
+    assertEqualsDouble(scale(100), 99.0, 1e-9)
+  }
+
+  test("invertedLogarithmic negative") {
+    val scale = Scales.invertedLogarithmic(-99.0, 0.0, 0, 100)
+    assertEqualsDouble(scale(0), -99.0, 1e-9)
+    assertEqualsDouble(scale(50), -9.0, 1e-9)
+    assertEquals(scale(100), 0.0)
+  }
+
+  test("invertedLogarithmic is continuous around zero") {
+    val scale = Scales.invertedLogarithmic(-99.0, 99.0, 0, 200)
+    assertEquals(scale(100), 0.0)
+    assert(math.abs(scale(99)) < 1.0)
+    assert(math.abs(scale(101)) < 1.0)
+  }
+
+  test("invertedLogarithmic is the inverse of logarithmic") {
+    List((0.0, 1e6), (-1e6, 0.0), (-1e6, 1e6)).foreach {
+      case (d1, d2) =>
+        val fwd = Scales.logarithmic(d1, d2, 0, 1000)
+        val inv = Scales.invertedLogarithmic(d1, d2, 0, 1000)
+        List(-5e5, -1234.0, -1.0, 0.0, 1.0, 10.0, 1234.0, 5e5)
+          .filter(v => v >= d1 && v <= d2)
+          .foreach { v =>
+            // The forward mapping truncates to the pixel, so the value must lie in the range
+            // covered by that pixel
+            val p = fwd(v)
+            val lower = math.min(inv(p), inv(p + 1))
+            val upper = math.max(inv(p), inv(p + 1))
+            assert(lower <= v + 1e-6 && v <= upper + 1e-6, s"[$d1, $d2] $v: $p => [$lower, $upper]")
+          }
+    }
+  }
+
   test("invertedLogLinear [1, 110]") {
     val scale = Scales.invertedLogLinear(1.0, 110.0, 0, 5)
     assertEquals(scale(0), 0.9)
