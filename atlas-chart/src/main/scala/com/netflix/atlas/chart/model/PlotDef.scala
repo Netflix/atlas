@@ -16,12 +16,9 @@
 package com.netflix.atlas.chart.model
 
 import com.netflix.atlas.chart.graphics.Heatmap
-import com.netflix.atlas.chart.graphics.LeftValueAxis
-import com.netflix.atlas.chart.graphics.Style
 
 import java.awt.Color
 import com.netflix.atlas.chart.graphics.Theme
-import com.netflix.atlas.chart.graphics.TimeAxis
 import com.netflix.atlas.chart.model.PlotBound.AutoStyle
 import com.netflix.atlas.chart.model.PlotBound.Explicit
 import com.netflix.atlas.core.model.TimeSeq
@@ -206,22 +203,6 @@ case class PlotDef(
         }
         .copy(name = "heatmap")
       Some(settings.copy(palette = Some(palette)))
-    } else {
-      None
-    }
-  }
-
-  def heatmapData(gdef: GraphDef): Option[Heatmap] = {
-    if (heatmapLines.nonEmpty) {
-      val settings = heatmap.getOrElse(HeatmapDef())
-      val start = gdef.startTime.toEpochMilli
-      val end = gdef.endTime.toEpochMilli
-      val xaxis = TimeAxis(Style.default, start, end, gdef.step)
-
-      val (min, max) = bounds(start, end)
-      val yaxis = LeftValueAxis(this, gdef.theme.axis, min, max)
-
-      Some(Heatmap(settings, heatmapLines, xaxis, yaxis, gdef.height))
     } else {
       None
     }

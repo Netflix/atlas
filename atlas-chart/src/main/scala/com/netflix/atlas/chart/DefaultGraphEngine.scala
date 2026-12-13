@@ -24,6 +24,9 @@ import java.time.ZonedDateTime
 
 import com.netflix.atlas.chart.graphics.ChartSettings
 import com.netflix.atlas.chart.graphics.Element
+import com.netflix.atlas.chart.graphics.HorizontalPadding
+import com.netflix.atlas.chart.graphics.Text
+import com.netflix.atlas.chart.graphics.TimeSeriesGraph
 import com.netflix.atlas.chart.model.GraphDef
 import com.netflix.atlas.core.util.Strings
 import com.netflix.atlas.core.util.UnitPrefix
@@ -57,28 +60,14 @@ class DefaultGraphEngine extends PngGraphEngine {
       GraphConstants.validate(originalConfig.width, originalConfig.height, originalConfig.zoom)
 
     // Apply validated dimensions to the config
-    val config = originalConfig.copy(
-      width = validation.clampedWidth,
-      height = validation.clampedHeight,
-      zoom = validation.clampedZoom
-    )
+    val config = applyValidation(originalConfig, validation)
 
     val notices = List.newBuilder[String]
     notices ++= config.warnings
     notices ++= validation.warnings
 
-    val aboveCanvas = List.newBuilder[Element]
-
-    config.title.foreach { str =>
-      if (config.showText)
-        aboveCanvas += Text(str, font = ChartSettings.largeFont, style = config.theme.image.text)
-          .truncate(config.width)
-    }
-    aboveCanvas += HorizontalPadding(5)
-
-    val hoffset =
-      if (config.layout.isFixedHeight) height(aboveCanvas.result(), config.width) else 0
-    val graph = TimeSeriesGraph(config.copy(height = config.height - hoffset))
+    val aboveCanvas = aboveCanvasElements(config)
+    val graph = newGraph(config, aboveCanvas)
 
     val belowCanvas = List.newBuilder[Element]
     if (config.showLegend) {
@@ -185,7 +174,7 @@ class DefaultGraphEngine extends PngGraphEngine {
       else
         config.theme.image.background.color
 
-    val above = aboveCanvas.result()
+    val above = aboveCanvas
     val below = belowCanvas.result()
 
     val parts = List.newBuilder[Element]
@@ -217,6 +206,45 @@ class DefaultGraphEngine extends PngGraphEngine {
     }
 
     image
+  }
+
+  /**
+    * Returns the graph element that is used when rendering the image for `gdef`. This is
+    * exposed so other outputs, such as the JSON encoding of heatmaps, can use the same
+    * settings, e.g. the canvas height that is used to compute the value axis ticks.
+    */
+  private[chart] def createGraph(gdef: GraphDef): TimeSeriesGraph = {
+    val validation = GraphConstants.validate(gdef.width, gdef.height, gdef.zoom)
+    val config = applyValidation(gdef, validation)
+    newGraph(config, aboveCanvasElements(config))
+  }
+
+  private def applyValidation(
+    config: GraphDef,
+    validation: GraphConstants.ValidationResult
+  ): GraphDef = {
+    config.copy(
+      width = validation.clampedWidth,
+      height = validation.clampedHeight,
+      zoom = validation.clampedZoom
+    )
+  }
+
+  private def aboveCanvasElements(config: GraphDef): List[Element] = {
+    val aboveCanvas = List.newBuilder[Element]
+    config.title.foreach { str =>
+      if (config.showText)
+        aboveCanvas += Text(str, font = ChartSettings.largeFont, style = config.theme.image.text)
+          .truncate(config.width)
+    }
+    aboveCanvas += HorizontalPadding(5)
+    aboveCanvas.result()
+  }
+
+  private def newGraph(config: GraphDef, aboveCanvas: List[Element]): TimeSeriesGraph = {
+    val hoffset =
+      if (config.layout.isFixedHeight) height(aboveCanvas, config.width) else 0
+    TimeSeriesGraph(config.copy(height = config.height - hoffset))
   }
 
   private def height(elements: List[Element], w: Int): Int = {
