@@ -32,6 +32,9 @@ import com.typesafe.config.ConfigFactory
 import java.io.ByteArrayInputStream
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.ScheduledThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import java.util.zip.GZIPInputStream
 import scala.util.Using
 
@@ -243,6 +246,47 @@ class ExpressionApiSuite extends MUnitRouteSuite {
     assertEquals(cache.get(None).size, 3)
     assertEquals(cache.get(Some("skan")).size, 1)
     assertEquals(cache.get(Some("brh")).size, 1)
+  }
+
+  test("cache refresh interval") {
+    sm.register(StreamMetadata("a"), queue)
+
+    // Capture what gets scheduled rather than waiting on a background thread
+    var task: Runnable = null
+    var delays = List.empty[(Long, Long, TimeUnit)]
+    val executor = new ScheduledThreadPoolExecutor(1) {
+
+      override def scheduleWithFixedDelay(
+        command: Runnable,
+        initialDelay: Long,
+        delay: Long,
+        unit: TimeUnit
+      ): ScheduledFuture[?] = {
+        task = command
+        delays = (initialDelay, delay, unit) :: delays
+        null
+      }
+    }
+
+    try {
+      val fiveMinutes = 300_000L
+      val cache =
+        new ExpressionApi.ExpressionsCache(sm, registry, fiveMinutes, _ => true, 1234L, executor)
+      assertEquals(delays, List((1234L, 1234L, TimeUnit.MILLISECONDS)))
+
+      // Changed subscriptions are picked up when the scheduled task runs
+      val a1 = cache.get(None)
+      clock.setWallTime(clock.wallTime() + 1000L)
+      splitter.split("nf.cluster,refresh,:eq,:avg", ExprType.TIME_SERIES, 60000).foreach { s =>
+        sm.subscribe("a", s)
+      }
+      sm.updateQueryIndex()
+      assert(cache.get(None) eq a1)
+      task.run()
+      assert(cache.get(None) ne a1)
+    } finally {
+      executor.shutdownNow()
+    }
   }
 
   private val skanCount =

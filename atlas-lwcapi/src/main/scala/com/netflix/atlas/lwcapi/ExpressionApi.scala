@@ -38,6 +38,7 @@ import com.typesafe.scalalogging.StrictLogging
 
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
@@ -60,8 +61,19 @@ case class ExpressionApi(
 
   private val exprsTTL = config.getDuration("atlas.lwcapi.exprs-ttl").toMillis
 
+  private val exprsRefreshInterval =
+    config.getDuration("atlas.lwcapi.exprs-refresh-interval").toMillis
+
+  require(exprsRefreshInterval > 0L, "atlas.lwcapi.exprs-refresh-interval must be positive")
+
   private val responseCache =
-    new ExpressionsCache(sm, registry, exprsTTL, createClusterSubFilter(config))
+    new ExpressionsCache(
+      sm,
+      registry,
+      exprsTTL,
+      createClusterSubFilter(config),
+      exprsRefreshInterval
+    )
 
   /** Helper for testing to force the recomputation of encoded expressions. */
   private[lwcapi] def clearCache(): Unit = {
@@ -143,20 +155,30 @@ object ExpressionApi {
   /**
     * Cache for the encoded expressions. If a new key is requested, then the data will be
     * encoded immediately. Otherwise, it will return the previously encoded data. The encoded
-    * data will be refreshed in the background, not inline with the requests.
+    * data will be refreshed in the background, not inline with the requests. The refresh
+    * interval is in milliseconds.
     */
+  private def newExecutor(): ScheduledExecutorService = {
+    new ScheduledThreadPoolExecutor(1, ThreadPools.threadFactory("ExpressionsCache"))
+  }
+
   class ExpressionsCache(
     sm: StreamSubscriptionManager,
     registry: Registry,
     ttl: Long,
-    clusterSubFilter: Subscription => Boolean
+    clusterSubFilter: Subscription => Boolean,
+    refreshInterval: Long = 10_000L,
+    executor: ScheduledExecutorService = newExecutor()
   ) extends StrictLogging {
 
-    private val executor =
-      new ScheduledThreadPoolExecutor(1, ThreadPools.threadFactory("ExpressionsCache"))
-    executor.scheduleWithFixedDelay(() => refresh(), 10, 10, TimeUnit.SECONDS)
-
     private val data = new ConcurrentHashMap[Option[String], CacheEntry]()
+
+    executor.scheduleWithFixedDelay(
+      () => refresh(),
+      refreshInterval,
+      refreshInterval,
+      TimeUnit.MILLISECONDS
+    )
 
     def get(key: Option[String]): EncodedExpressions = {
       val entry = data.computeIfAbsent(key, k => newEntry(load(k), registry.clock().wallTime()))
