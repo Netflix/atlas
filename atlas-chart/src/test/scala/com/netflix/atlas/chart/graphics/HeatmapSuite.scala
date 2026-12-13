@@ -18,7 +18,9 @@ package com.netflix.atlas.chart.graphics
 import com.netflix.atlas.chart.model.GraphDef
 import com.netflix.atlas.chart.model.LineDef
 import com.netflix.atlas.chart.model.LineStyle
+import com.netflix.atlas.chart.model.PlotBound.Explicit
 import com.netflix.atlas.chart.model.PlotDef
+import com.netflix.atlas.core.model.ArrayTimeSeq
 import com.netflix.atlas.core.model.DsType
 import com.netflix.atlas.core.model.FunctionTimeSeq
 import com.netflix.atlas.core.model.TagKey
@@ -83,5 +85,42 @@ class HeatmapSuite extends FunSuite {
       val total = (0 until heatmap.numberOfValueBuckets).map(y => heatmap.count(i * 60000L, y))
       assertEquals(total.sum, 1.0, s"step $i")
     }
+  }
+
+  private def percentileHeatmap(values: Double*): Heatmap = {
+    val step = 60000L
+    val seq = new ArrayTimeSeq(DsType.Gauge, 0L, step, values.toArray)
+    val tags = Map("name" -> "a", TagKey.percentile -> "D0042")
+    val line = LineDef(TimeSeries(tags, seq), lineStyle = LineStyle.HEATMAP)
+    val plot = PlotDef(List(line), lower = Explicit(0.0), upper = Explicit(100000.0))
+    val graph = TimeSeriesGraph(
+      GraphDef(
+        startTime = Instant.ofEpochMilli(0L),
+        endTime = Instant.ofEpochMilli(step * values.size),
+        plots = List(plot)
+      )
+    )
+    graph.heatmaps(0)
+  }
+
+  private def column(heatmap: Heatmap, i: Int): Seq[Double] = {
+    (0 until heatmap.numberOfValueBuckets).map(y => heatmap.count(i * 60000L, y))
+  }
+
+  test("percentile bucket: finite count") {
+    val heatmap = percentileHeatmap(10.0, 20.0)
+    assertEqualsDouble(column(heatmap, 0).sum, 10.0, 1e-9)
+    assertEqualsDouble(column(heatmap, 1).sum, 20.0, 1e-9)
+    assertEquals(heatmap.maxCount.isNaN, false)
+  }
+
+  test("percentile bucket: infinite count is ignored like NaN") {
+    // Only +Infinity needs the check, a negative count is already ignored
+    val heatmap = percentileHeatmap(Double.PositiveInfinity, 10.0, Double.NegativeInfinity)
+    assertEquals(column(heatmap, 0).forall(_ == 0.0), true)
+    assertEqualsDouble(column(heatmap, 1).sum, 10.0, 1e-9)
+    assertEquals(column(heatmap, 2).forall(_ == 0.0), true)
+    // Other cells of the step are not NaN and the max is not changed by the infinite counts
+    assertEquals(heatmap.maxCount.isNaN || heatmap.maxCount.isInfinite, false)
   }
 }
