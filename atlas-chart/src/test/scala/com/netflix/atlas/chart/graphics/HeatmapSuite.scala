@@ -87,6 +87,19 @@ class HeatmapSuite extends FunSuite {
     }
   }
 
+  test("count: time outside of the range is 0") {
+    val heatmap = partialStepGraph(10.0).heatmaps(0)
+    val end = 10 * 60000L
+    List(-60000L, -1L, end, end + 1L, end + 600000L, Long.MaxValue).foreach { t =>
+      (0 until heatmap.numberOfValueBuckets).foreach { y =>
+        assertEquals(heatmap.count(t, y), 0.0, s"t=$t y=$y")
+      }
+    }
+    // Inside of the range is not changed
+    assertEquals(column(heatmap, 0).sum, 1.0)
+    assertEquals(column(heatmap, 9).sum, 1.0)
+  }
+
   private def percentileHeatmap(values: Double*): Heatmap = {
     val step = 60000L
     val seq = new ArrayTimeSeq(DsType.Gauge, 0L, step, values.toArray)
