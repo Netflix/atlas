@@ -214,10 +214,17 @@ case class Heatmap(
   /** Number of buckets along the value axis. */
   def numberOfValueBuckets: Int = yTicks.length + 1
 
-  /** Return the count for the provided coordinates in the graph. */
+  /**
+    * Return the count for the provided coordinates in the graph. The count is 0 for a time
+    * that is outside of the range of the graph.
+    */
   def count(t: Long, y: Int): Double = {
-    val x = ((t - start) / step).toInt
-    counts(x)(y)
+    if (t < start || t >= end) {
+      0.0
+    } else {
+      val x = ((t - start) / step).toInt
+      counts(x)(y)
+    }
   }
 
   /** Return the color for the provided coordinates in the graph. */
