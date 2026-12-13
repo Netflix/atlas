@@ -196,7 +196,9 @@ case class Heatmap(
             // For percentile, spread the amount from the value across the cells in the
             // graph that overlap the range of the percentile bucket
             val (mn, mx) = pctRange.get
-            if (v > 0.0) updateCounts(mn, mx, v, counts(x))
+            // An infinite count would give NaN for the cells that the bucket doesn't overlap
+            // (infinity times a weight of zero), so ignore it the same as NaN
+            if (v > 0.0 && !v.isInfinite) updateCounts(mn, mx, v, counts(x))
           } else {
             // For normal lines, just update the counts based on the position of the value
             val y = findBucket(v)
