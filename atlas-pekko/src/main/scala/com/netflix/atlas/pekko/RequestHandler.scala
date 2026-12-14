@@ -26,6 +26,7 @@ import org.apache.pekko.http.scaladsl.coding.Coders
 import org.apache.pekko.http.scaladsl.model.EntityStreamSizeException
 import org.apache.pekko.http.scaladsl.model.HttpHeader
 import org.apache.pekko.http.scaladsl.model.HttpResponse
+import org.apache.pekko.http.scaladsl.model.IllegalRequestException
 import org.apache.pekko.http.scaladsl.model.StatusCode
 import org.apache.pekko.http.scaladsl.model.StatusCodes
 import org.apache.pekko.http.scaladsl.model.headers.RawHeader
@@ -238,6 +239,10 @@ object RequestHandler extends StrictLogging {
         DiagnosticMessage.error(StatusCodes.BadRequest, e)
       case e: NoSuchElementException =>
         DiagnosticMessage.error(StatusCodes.NotFound, e)
+      case e: IllegalRequestException =>
+        // Problem with the request such as a body that is not in the encoding the
+        // `Content-Encoding` header claims, use the status chosen by Pekko, typically 400.
+        DiagnosticMessage.error(e.status, e)
       case e: EntityStreamSizeException =>
         DiagnosticMessage.error(StatusCodes.ContentTooLarge, e)
       case e: CircuitBreakerOpenException =>
