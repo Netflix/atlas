@@ -418,7 +418,6 @@ class RoaringTagIndexSuite extends TagIndexSuite {
     val before = full.map(_.id)
     // Use an id from the MIDDLE of the sorted set so itemOffset(someId) > 0 and the
     // offset>0 branch (which clones `all` before removing the prefix) actually runs.
-    // The lowest id is at sorted position 0 and would yield offset 0 (read-only path).
     val someId = full(full.size / 2).id.toString
     val paged = idx.findItems(TagQuery(None, offset = someId, limit = Int.MaxValue))
     assert(paged.size < full.size, "offset did not trim; offset>0 clone path not exercised")
@@ -430,6 +429,50 @@ class RoaringTagIndexSuite extends TagIndexSuite {
       before,
       "all changed after offset query -> shared `all` was mutated"
     )
+  }
+
+  test("offset: the id of the first item is skipped") {
+    val idx = freshIndex()
+    val full = idx.findItems(TagQuery(None, limit = Int.MaxValue)).map(_.id)
+    val paged = idx.findItems(TagQuery(None, offset = full.head.toString, limit = Int.MaxValue))
+    assertEquals(paged.map(_.id), full.tail)
+  }
+
+  test("offset: paging by the last id with a page size of one visits every item once") {
+    val idx = freshIndex()
+    val full = idx.findItems(TagQuery(None, limit = Int.MaxValue)).map(_.id)
+    val seen = List.newBuilder[com.netflix.atlas.core.model.ItemId]
+    var last = ""
+    var page = idx.findItems(TagQuery(None, offset = last, limit = 1))
+    while (page.nonEmpty && seen.result().size <= full.size) {
+      seen ++= page.map(_.id)
+      last = page.last.id.toString
+      page = idx.findItems(TagQuery(None, offset = last, limit = 1))
+    }
+    assertEquals(seen.result(), full)
+  }
+
+  test("offset: an id that is not in the index keeps the next item") {
+    val idx = freshIndex()
+    val full = idx.findItems(TagQuery(None, limit = Int.MaxValue)).map(_.id)
+    val i = full.size / 2
+    // An id just after the item at position i, so it sorts before the item at i + 1
+    val missing = (BigInt(full(i).toString, 16) + 1).toString(16)
+    val padded = "0" * (full(i).toString.length - missing.length) + missing
+    assert(!full.exists(_.toString == padded))
+    val paged = idx.findItems(TagQuery(None, offset = padded, limit = Int.MaxValue))
+    assertEquals(paged.map(_.id), full.drop(i + 1))
+  }
+
+  test("offset: an id before the first item keeps every item") {
+    val idx = freshIndex()
+    val full = idx.findItems(TagQuery(None, limit = Int.MaxValue)).map(_.id)
+    val first = BigInt(full.head.toString, 16)
+    assert(first > 0, "test setup is vacuous: the first id is zero so there is no id before it")
+    val missing = (first - 1).toString(16)
+    val padded = "0" * (full.head.toString.length - missing.length) + missing
+    val paged = idx.findItems(TagQuery(None, offset = padded, limit = Int.MaxValue))
+    assertEquals(paged.map(_.id), full)
   }
 
   test("ownership: offset query on a single-match In does not corrupt the index") {
