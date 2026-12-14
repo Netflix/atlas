@@ -233,6 +233,21 @@ class RequestHandlerSuite extends MUnitRouteSuite {
     }
   }
 
+  test("/jsonparse with gzip header but body not compressed") {
+    val content = HttpEntity("\"foo\"")
+    Post("/jsonparse", content).addHeader(gzipHeader) ~> routes ~> check {
+      assertEquals(response.status, StatusCodes.BadRequest)
+    }
+  }
+
+  test("/jsonparse with gzip header but truncated body") {
+    val data = gzip("\"foo\"")
+    val content = HttpEntity(data.take(data.length - 6))
+    Post("/jsonparse", content).addHeader(gzipHeader) ~> routes ~> check {
+      assertEquals(response.status, StatusCodes.BadRequest)
+    }
+  }
+
   test("/chunked with wrong method") {
     Post("/chunked") ~> routes ~> check {
       assertEquals(response.status, StatusCodes.MethodNotAllowed)
