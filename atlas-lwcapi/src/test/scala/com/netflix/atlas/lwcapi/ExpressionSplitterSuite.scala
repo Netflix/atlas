@@ -51,9 +51,9 @@ class ExpressionSplitterSuite extends FunSuite {
     assertEquals(actual, expected)
   }
 
-  test("expression cache is bounded by expr-cache-max-size") {
+  test("expression cache is bounded by exprs-cache-max-size") {
     val config = ConfigFactory
-      .parseString("atlas.lwcapi.expr-cache-max-size = 10")
+      .parseString("atlas.lwcapi.exprs-cache-max-size = 10")
       .withFallback(ConfigFactory.load())
     val bounded = new ExpressionSplitter(config)
     (0 until 100).foreach { i =>
@@ -62,9 +62,18 @@ class ExpressionSplitterSuite extends FunSuite {
     assert(bounded.cacheSize <= 10, s"cache size ${bounded.cacheSize}")
   }
 
+  test("expression cache defaults") {
+    val config = ConfigFactory.load()
+    assertEquals(config.getLong("atlas.lwcapi.exprs-cache-max-size"), 10000L)
+    assertEquals(
+      config.getDuration("atlas.lwcapi.exprs-cache-expire-after-access"),
+      java.time.Duration.ofMinutes(10)
+    )
+  }
+
   test("expression cache also bounds invalid expressions") {
     val config = ConfigFactory
-      .parseString("atlas.lwcapi.expr-cache-max-size = 10")
+      .parseString("atlas.lwcapi.exprs-cache-max-size = 10")
       .withFallback(ConfigFactory.load())
     val bounded = new ExpressionSplitter(config)
     (0 until 100).foreach { i =>
