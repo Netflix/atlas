@@ -236,6 +236,19 @@ class ConfigApiSuite extends MUnitRouteSuite {
     assertEquals(config.getString("token-service.host"), "localhost")
   }
 
+  test("redact: credential key names") {
+    val config = redact("""
+        |a.authorization = "Bearer abc123"
+        |b.signing-key = "s1"
+        |c.access-key = "s2"
+        |d.session-key = "s3"
+        |""".stripMargin)
+    assertEquals(config.getString("a.authorization"), Redaction.placeholder)
+    assertEquals(config.getString("b.signing-key"), Redaction.placeholder)
+    assertEquals(config.getString("c.access-key"), Redaction.placeholder)
+    assertEquals(config.getString("d.session-key"), Redaction.placeholder)
+  }
+
   test("redact: number for sensitive key") {
     val config = redact("db.password = 123456")
     assertEquals(config.getString("db.password"), Redaction.placeholder)
