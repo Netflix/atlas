@@ -26,6 +26,14 @@ import org.apache.pekko.http.scaladsl.server.Route
   * the deployment; such rejections are handled by the standard error handling because the
   * authenticator is applied inside it (see `RequestHandler.standardOptions`).
   *
+  * To require an identified caller for every endpoint, reject the request when the identity
+  * cannot be established instead of passing it through as the anonymous caller. No setting is
+  * needed on the individual APIs. The health check at `/ok` is outside the authenticator, so it
+  * stays available to load balancers. When CORS is enabled (the default), preflight `OPTIONS`
+  * requests are answered before the authenticator and are also not subject to it. Other
+  * endpoints, such as `HealthcheckApi` and the service doc advertised by the `Link` header, are
+  * behind it, so a strict authenticator needs to let the paths that must stay open through.
+  *
   * The extraction of the identity is Netflix or deployment specific and lives outside of the
   * open source project. This trait is the neutral seam that lets such an implementation be
   * plugged in by class name (see [[RequestAuthenticator.apply]]). Implementations must have a
