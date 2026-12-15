@@ -36,6 +36,7 @@ lazy val `atlas-pekko` = project
     Dependencies.spectatorIpc,
     Dependencies.pekkoHttp,
     Dependencies.typesafeConfig,
+    Dependencies.zstdJni,
     Dependencies.pekkoHttpTestkit % "test",
     Dependencies.pekkoStreamTestkit % "test",
     Dependencies.pekkoTestkit % "test"

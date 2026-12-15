@@ -15,6 +15,8 @@
  */
 package com.netflix.atlas.pekko
 
+import com.github.luben.zstd.Zstd
+import com.github.luben.zstd.ZstdOutputStream
 import java.io.ByteArrayInputStream
 import java.security.MessageDigest
 import java.util.Random
@@ -127,6 +129,79 @@ class ByteStringInputStreamSuite extends FunSuite {
 
   singleRead("empty", ByteString.empty)
   bulkRead("empty", ByteString.empty)
+
+  private def zstd(data: ByteString): ByteString = ByteString(Zstd.compress(data.toArray))
+
+  private def readAll(data: ByteString): ByteString = {
+    Using.resource(ByteStringInputStream.create(data)) { in =>
+      ByteString(in.readAllBytes())
+    }
+  }
+
+  test("zstd: compressed data is decompressed") {
+    val inputs = List(
+      ByteString.empty,
+      compactByteString(1),
+      compactByteString(4096),
+      compositeByteString(100, 1024 * 10)
+    )
+    inputs.foreach { data =>
+      assertEquals(readAll(zstd(data)), data)
+    }
+  }
+
+  test("zstd: compressed data in many buffers") {
+    val data = compactByteString(4096)
+    val compressed = zstd(data)
+    val builder = ByteString.newBuilder
+    compressed.grouped(7).foreach(g => builder.append(g))
+    val pieces = builder.result()
+    assert(pieces.asByteBuffers.size > 1)
+    assertEquals(readAll(pieces), data)
+  }
+
+  test("zstd: multiple frames") {
+    val a = compactByteString(1000)
+    val b = compactByteString(2000)
+    assertEquals(readAll(zstd(a) ++ zstd(b)), a ++ b)
+  }
+
+  test("zstd: truncated data fails") {
+    val compressed = zstd(compactByteString(4096))
+    intercept[java.io.IOException] {
+      readAll(compressed.take(compressed.length - 4))
+    }
+  }
+
+  test("zstd: magic number but not valid data fails") {
+    intercept[java.io.IOException] {
+      readAll(ByteString(0x28, 0xB5, 0x2F, 0xFD, 1, 2, 3, 4, 5, 6))
+    }
+  }
+
+  private def zstdWithWindow(windowLog: Int, data: ByteString): ByteString = {
+    val baos = new ByteArrayOutputStream()
+    Using.resource(new ZstdOutputStream(baos)) { out =>
+      out.setWindowLog(windowLog)
+      out.write(data.toArray)
+    }
+    ByteString(baos.toByteArray)
+  }
+
+  test("zstd: window at the limit is accepted") {
+    val data = compactByteString(1000)
+    assertEquals(readAll(zstdWithWindow(ZstdDecoder.MaxWindowLog, data)), data)
+  }
+
+  test("zstd: window over the limit fails") {
+    val compressed = zstdWithWindow(ZstdDecoder.MaxWindowLog + 1, compactByteString(1000))
+    intercept[java.io.IOException](readAll(compressed))
+  }
+
+  test("data that is similar to the zstd magic number is not decompressed") {
+    val data = ByteString(0x28, 0xB5, 0x2F, 0xFC, 1, 2, 3)
+    assertEquals(readAll(data), data)
+  }
 
   test("read with zero length returns 0 when data remains") {
     val in = new ByteStringInputStream(ByteString("abc"))
