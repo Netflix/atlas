@@ -255,9 +255,24 @@ object PekkoHttpClient {
     }
   }
 
-  def unzipIfNeeded(res: HttpResponse): Source[ByteString, Any] = {
-    val isCompressed = res.headers.contains(`Content-Encoding`(HttpEncodings.gzip))
+  /**
+    * Returns the data of the response, decompressed if the `Content-Encoding` is gzip or zstd.
+    */
+  def decodeIfNeeded(res: HttpResponse): Source[ByteString, Any] = {
     val dataBytes = res.entity.withoutSizeLimit().dataBytes
-    if (isCompressed) dataBytes.via(Compression.gzipDecompress()) else dataBytes
+    // Content codings are case insensitive, the encoding classes only compare equal if the case
+    // matches so compare the values
+    val encodings = res.headers.collect { case `Content-Encoding`(es) => es }.flatten
+    def hasEncoding(encoding: HttpEncoding): Boolean =
+      encodings.exists(_.value.equalsIgnoreCase(encoding.value))
+    if (hasEncoding(HttpEncodings.gzip))
+      dataBytes.via(Compression.gzipDecompress())
+    else if (hasEncoding(ZstdDecoder.encoding))
+      dataBytes.via(ZstdDecoder.decoderFlow)
+    else
+      dataBytes
   }
+
+  /** Same as [[decodeIfNeeded]], this is the name from when only gzip was supported. */
+  def unzipIfNeeded(res: HttpResponse): Source[ByteString, Any] = decodeIfNeeded(res)
 }

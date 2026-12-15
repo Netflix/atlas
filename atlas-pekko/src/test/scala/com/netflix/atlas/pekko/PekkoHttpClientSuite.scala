@@ -26,15 +26,20 @@ import org.apache.pekko.NotUsed
 import org.apache.pekko.actor.ActorSystem
 import org.apache.pekko.http.scaladsl.ConnectionContext
 import org.apache.pekko.http.scaladsl.HttpsConnectionContext
+import org.apache.pekko.http.scaladsl.model.HttpEntity
 import org.apache.pekko.http.scaladsl.model.HttpMethods
 import org.apache.pekko.http.scaladsl.model.HttpRequest
 import org.apache.pekko.http.scaladsl.model.HttpResponse
 import org.apache.pekko.http.scaladsl.model.StatusCodes
 import org.apache.pekko.http.scaladsl.model.Uri
+import org.apache.pekko.http.scaladsl.model.headers.HttpEncoding
+import org.apache.pekko.http.scaladsl.model.headers.HttpEncodings
+import org.apache.pekko.http.scaladsl.model.headers.`Content-Encoding`
 import org.apache.pekko.http.scaladsl.settings.ConnectionPoolSettings
 import org.apache.pekko.stream.scaladsl.Flow
 import org.apache.pekko.stream.scaladsl.Sink
 import org.apache.pekko.stream.scaladsl.Source
+import org.apache.pekko.util.ByteString
 
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.TimeUnit
@@ -75,6 +80,71 @@ class PekkoHttpClientSuite extends FunSuite {
       fail(s"missing expected counter for status: $status")
     else
       assertEquals(timers.stream().mapToLong(_.count).sum(), count, s"status: $status")
+  }
+
+  private def decoded(coding: ContentCoding, body: ByteString, chunk: Int): ByteString = {
+    val entity = HttpEntity(coding.compress(body))
+    val chunked = HttpEntity(
+      entity.contentType,
+      Source(entity.data.grouped(chunk).toList)
+    )
+    val response = HttpResponse(StatusCodes.OK, coding.headers, chunked)
+    Await.result(
+      PekkoHttpClient.decodeIfNeeded(response).runWith(Sink.fold(ByteString.empty)(_ ++ _)),
+      Duration(30, TimeUnit.SECONDS)
+    )
+  }
+
+  ContentCoding.values.foreach { coding =>
+    test(s"decodeIfNeeded: $coding") {
+      val body = ByteString("a" * 100000 + "b" * 10)
+      assertEquals(decoded(coding, body, 100), body)
+    }
+  }
+
+  test("decodeIfNeeded: content encoding is case insensitive") {
+    val body = ByteString("abc" * 1000)
+    List("ZSTD" -> ContentCoding.Zstd, "GZip" -> ContentCoding.Gzip).foreach {
+      case (name, coding) =>
+        val response = HttpResponse(
+          StatusCodes.OK,
+          List(`Content-Encoding`(HttpEncoding.custom(name))),
+          HttpEntity(coding.compress(body))
+        )
+        val result = Await.result(
+          PekkoHttpClient.decodeIfNeeded(response).runWith(Sink.fold(ByteString.empty)(_ ++ _)),
+          Duration(30, TimeUnit.SECONDS)
+        )
+        assertEquals(result, body, name)
+    }
+  }
+
+  test("decodeIfNeeded: content encoding of identity is not decoded") {
+    val body = ByteString("abc")
+    val response = HttpResponse(
+      StatusCodes.OK,
+      List(`Content-Encoding`(HttpEncodings.identity)),
+      HttpEntity(body)
+    )
+    val result = Await.result(
+      PekkoHttpClient.decodeIfNeeded(response).runWith(Sink.fold(ByteString.empty)(_ ++ _)),
+      Duration(30, TimeUnit.SECONDS)
+    )
+    assertEquals(result, body)
+  }
+
+  test("unzipIfNeeded: handles zstd") {
+    val body = ByteString("abc" * 1000)
+    val response = HttpResponse(
+      StatusCodes.OK,
+      ContentCoding.Zstd.headers,
+      HttpEntity(ContentCoding.Zstd.compress(body))
+    )
+    val result = Await.result(
+      PekkoHttpClient.unzipIfNeeded(response).runWith(Sink.fold(ByteString.empty)(_ ++ _)),
+      Duration(30, TimeUnit.SECONDS)
+    )
+    assertEquals(result, body)
   }
 
   test("singleRequest: ipc metrics on success") {
