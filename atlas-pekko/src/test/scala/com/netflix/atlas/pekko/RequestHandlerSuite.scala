@@ -266,8 +266,14 @@ class RequestHandlerSuite extends MUnitRouteSuite {
     }
   }
 
-  test("authorization rejection") {
+  test("authorization rejection is 403") {
     Post("/unauthorized") ~> routes ~> check {
+      assertEquals(response.status, StatusCodes.Forbidden)
+    }
+  }
+
+  test("authentication rejection is 401") {
+    Post("/unauthenticated") ~> routes ~> check {
       assertEquals(response.status, StatusCodes.Unauthorized)
     }
   }

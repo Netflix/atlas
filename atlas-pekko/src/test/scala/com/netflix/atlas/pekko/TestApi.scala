@@ -21,6 +21,8 @@ import org.apache.pekko.http.scaladsl.model.HttpEntity
 import org.apache.pekko.http.scaladsl.model.HttpEntity.ChunkStreamPart
 import org.apache.pekko.http.scaladsl.model.HttpResponse
 import org.apache.pekko.http.scaladsl.model.StatusCodes
+import org.apache.pekko.http.scaladsl.model.headers.HttpChallenge
+import org.apache.pekko.http.scaladsl.server.AuthenticationFailedRejection
 import org.apache.pekko.http.scaladsl.server.Directives.*
 import org.apache.pekko.http.scaladsl.server.Route
 import org.apache.pekko.pattern.CircuitBreaker
@@ -97,6 +99,14 @@ class TestApi(val system: ActorSystem) extends WebApi {
       authorize(false) {
         complete(StatusCodes.OK)
       }
+    } ~
+    path("unauthenticated") {
+      reject(
+        AuthenticationFailedRejection(
+          AuthenticationFailedRejection.CredentialsMissing,
+          HttpChallenge("Basic", "atlas")
+        )
+      )
     }
   }
 }

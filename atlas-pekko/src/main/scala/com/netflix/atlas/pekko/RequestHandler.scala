@@ -267,9 +267,9 @@ object RequestHandler extends StrictLogging {
         case MethodRejection(m) =>
           error(StatusCodes.MethodNotAllowed, s"method not allowed: ${m.name()}")
         case AuthenticationFailedRejection(_, _) =>
-          error(StatusCodes.Forbidden, "not authorized")
+          error(StatusCodes.Unauthorized, "not authenticated")
         case AuthorizationFailedRejection =>
-          error(StatusCodes.Unauthorized, "not authorized")
+          error(StatusCodes.Forbidden, "not authorized")
         case CustomRejection(status, message) =>
           error(status, message)
         case r: Rejection =>
