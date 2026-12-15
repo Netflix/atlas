@@ -51,6 +51,11 @@ class GraphDefSuite extends FunSuite {
     )
   }
 
+  test("axisPerLine with no plots") {
+    val gdef = graphDef()
+    assertEquals(gdef.axisPerLine, gdef)
+  }
+
   test("numLines") {
     val lines = label(constantSeriesDef(1), constantSeriesDef(2), constantSeriesDef(3))
     assertEquals(graphDef(PlotDef(lines)).numLines, 3)
