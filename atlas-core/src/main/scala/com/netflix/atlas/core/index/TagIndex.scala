@@ -20,6 +20,12 @@ import com.netflix.atlas.core.model.TaggedItem
 
 trait TagIndex[T <: TaggedItem] {
 
+  /**
+    * Find the tags that match the query. Only the tags of `query.key` are returned, so if no
+    * key is specified, then the result is empty. The offset is parsed as `key,value`, but only
+    * the value is used to find the start of the page, so the key of the offset should be the same
+    * as `query.key`. An offset with no comma has a null value, which means no offset.
+    */
   def findTags(query: TagQuery): List[Tag]
 
   def findKeys(query: TagQuery): List[String]

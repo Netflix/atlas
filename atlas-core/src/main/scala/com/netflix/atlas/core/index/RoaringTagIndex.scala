@@ -365,9 +365,10 @@ class RoaringTagIndex[T <: TaggedItem](items: Array[T], stats: IndexStats) exten
     RoaringBitmap.andNot(s1, s2)
   }
 
-  private def withOffset(set: RoaringBitmap, offset: Int): RoaringBitmap = {
-    if (offset > 0)
-      set.remove(0L, offset + 1L)
+  /** Remove the first `skip` positions from the set, where `skip` comes from `itemOffset`. */
+  private def withOffset(set: RoaringBitmap, skip: Int): RoaringBitmap = {
+    if (skip > 0)
+      set.remove(0L, skip.toLong)
     set
   }
 
@@ -807,12 +808,17 @@ class RoaringTagIndex[T <: TaggedItem](items: Array[T], stats: IndexStats) exten
     if (matchSet == null) new RoaringBitmap() else matchSet
   }
 
+  /**
+    * Number of items to skip for the offset `v`, which is the id of the last item of the
+    * previous page. If the id is found, then it is skipped with everything before it. If it is
+    * not found, then only the items before the position it would have are skipped.
+    */
   private def itemOffset(v: String): Int = {
     if (v == null || v == "") 0
     else {
       val offsetV = ItemId(v)
       val pos = util.Arrays.binarySearch(itemIds.asInstanceOf[Array[AnyRef]], offsetV)
-      if (pos < 0) -pos - 1 else pos
+      if (pos < 0) -pos - 1 else pos + 1
     }
   }
 
