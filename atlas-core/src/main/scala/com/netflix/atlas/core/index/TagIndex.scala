@@ -32,6 +32,13 @@ trait TagIndex[T <: TaggedItem] {
 
   def findValues(query: TagQuery): List[String]
 
+  /**
+    * Find the items that match the query, ordered by id. The offset is the id of the last item
+    * of the previous page, as the hex string returned by `ItemId.toString`, and the page starts
+    * with the first item after it. The id does not have to be in the index. Other values, such as
+    * text that is not hex, are not supported and the behavior of the implementations differs:
+    * some fail to parse them and others compare them as strings.
+    */
   def findItems(query: TagQuery): List[T]
 
   def iterator: Iterator[T]
