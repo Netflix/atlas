@@ -138,8 +138,25 @@ object PublishPayloads {
         parser.nextToken()
         parser.skipChildren()
     }
-    val id = if (intern) TaggedItem.createId(tags) else TaggedItem.computeId(tags)
-    DatapointTuple(id, tags, timestamp, value)
+    // A datapoint without tags has the common tags, if there are any yet. Without any tags it is
+    // left to the validation to reject it, instead of failing on a null.
+    val dpTags = tagsOrDefault(tags, commonTags)
+    val id = if (intern) TaggedItem.createId(dpTags) else TaggedItem.computeId(dpTags)
+    DatapointTuple(id, dpTags, timestamp, value)
+  }
+
+  /**
+    * Check that the item that is being read is an object. Otherwise the fields of the next
+    * item would be read as if they belonged to this one, and the item would be dropped.
+    */
+  private def requireObject(parser: JsonParser): JsonParser = {
+    val t = parser.currentToken()
+    if (t != JsonToken.START_OBJECT) fail(parser, s"expected START_OBJECT but received $t")
+    parser
+  }
+
+  private def tagsOrDefault(tags: TagMap, commonTags: TagMap): TagMap = {
+    if (tags != null) tags else if (commonTags != null) commonTags else Map.empty
   }
 
   /**
@@ -183,14 +200,16 @@ object PublishPayloads {
       case "metrics" =>
         tagsLoadedFirst = tags != null
         val builder = List.newBuilder[DatapointTuple]
-        foreachItem(parser) { builder += decode(parser, tags, intern) }
+        foreachItem(parser) { builder += decode(requireObject(parser), tags, intern) }
         metrics = builder.result()
     }
 
     // If the tags were loaded first they got merged with the datapoints while parsing. Otherwise
     // they need to be merged here.
-    if (tagsLoadedFirst || tags == null) {
-      if (metrics == null) Nil else metrics
+    if (metrics == null) {
+      Nil
+    } else if (tagsLoadedFirst || tags == null) {
+      metrics
     } else {
       metrics.map { d =>
         val metricTags = tags ++ d.tags
@@ -224,7 +243,7 @@ object PublishPayloads {
         parser.nextToken()
         parser.skipChildren()
     }
-    Datapoint(tags, timestamp, value)
+    Datapoint(tagsOrDefault(tags, commonTags), timestamp, value)
   }
 
   /**
@@ -244,14 +263,16 @@ object PublishPayloads {
       case "metrics" =>
         tagsLoadedFirst = tags != null
         val builder = List.newBuilder[Datapoint]
-        foreachItem(parser) { builder += decodeDatapoint(parser, tags) }
+        foreachItem(parser) { builder += decodeDatapoint(requireObject(parser), tags) }
         metrics = builder.result()
     }
 
     // If the tags were loaded first they got merged with the datapoints while parsing. Otherwise
     // they need to be merged here.
-    if (tagsLoadedFirst || tags == null) {
-      if (metrics == null) Nil else metrics
+    if (metrics == null) {
+      Nil
+    } else if (tagsLoadedFirst || tags == null) {
+      metrics
     } else {
       metrics.map(d => d.copy(tags = tags ++ d.tags))
     }
@@ -449,7 +470,7 @@ object PublishPayloads {
   def decodeList(parser: JsonParser, intern: Boolean = false): List[DatapointTuple] = {
     val builder = List.newBuilder[DatapointTuple]
     foreachItem(parser) {
-      builder += decode(parser, null, intern)
+      builder += decode(requireObject(parser), null, intern)
     }
     builder.result()
   }
