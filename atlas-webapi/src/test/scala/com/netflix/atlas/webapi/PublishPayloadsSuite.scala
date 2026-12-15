@@ -135,6 +135,60 @@ class PublishPayloadsSuite extends FunSuite {
     assertEquals(decoded, expected)
   }
 
+  test("decode batch with common tags and no metrics") {
+    assertEquals(PublishPayloads.decodeBatch("""{"tags": {"a": "1"}}"""), Nil)
+    assertEquals(PublishPayloads.decodeBatchDatapoints("""{"tags": {"a": "1"}}"""), Nil)
+  }
+
+  test("decode batch tuples with a datapoint without tags") {
+    val common = Map("name" -> "test", "a" -> "1")
+    val dp = """{"timestamp": 1651170761000, "value": 1.0}"""
+
+    // Common tags before data, the datapoint has the common tags
+    val before =
+      PublishPayloads.decodeBatch(s"""{"tags": {"name": "test", "a": "1"}, "metrics": [$dp]}""")
+    assertEquals(before.map(_.tags), List(common))
+    assertEquals(before.map(_.id), List(ItemIdCalculator.compute(common)))
+
+    // Common tags after data
+    val after =
+      PublishPayloads.decodeBatch(s"""{"metrics": [$dp], "tags": {"name": "test", "a": "1"}}""")
+    assertEquals(after.map(_.tags), List(common))
+    assertEquals(after.map(_.id), List(ItemIdCalculator.compute(common)))
+
+    // No tags at all, it is left to the validation to reject it
+    val none = PublishPayloads.decodeBatch(s"""{"metrics": [$dp]}""")
+    assertEquals(none.map(_.tags), List(Map.empty[String, String]))
+  }
+
+  test("decode batch datapoints with a datapoint without tags") {
+    val dp = """{"timestamp": 1651170761000, "value": 1.0}"""
+    val before =
+      PublishPayloads.decodeBatchDatapoints(s"""{"tags": {"a": "1"}, "metrics": [$dp]}""")
+    assertEquals(before.map(_.tags), List(Map("a" -> "1")))
+    val after = PublishPayloads.decodeBatchDatapoints(s"""{"metrics": [$dp], "tags": {"a": "1"}}""")
+    assertEquals(after.map(_.tags), List(Map("a" -> "1")))
+    val none = PublishPayloads.decodeBatchDatapoints(s"""{"metrics": [$dp]}""")
+    assertEquals(none.map(_.tags), List(Map.empty[String, String]))
+  }
+
+  test("decode batch with a metric that is not an object") {
+    val dp = """{"tags": {"name": "a"}, "timestamp": 1651170761000, "value": 1.0}"""
+    // Not dropped, the next item is not read as the fields of the item that is not an object
+    val inputs = List("42", "\"a\"", "null", "[]", "[1]", "true")
+    inputs.foreach { bad =>
+      val json = s"""{"metrics": [$bad, $dp]}"""
+      val e1 = intercept[IllegalArgumentException](PublishPayloads.decodeBatch(json))
+      assert(e1.getMessage.startsWith("expected START_OBJECT but received"), e1.getMessage)
+      intercept[IllegalArgumentException](PublishPayloads.decodeBatchDatapoints(json))
+      intercept[IllegalArgumentException](PublishPayloads.decodeList(s"[$bad, $dp]"))
+      // At the end of the list
+      intercept[IllegalArgumentException](
+        PublishPayloads.decodeBatch(s"""{"metrics": [$dp, $bad]}""")
+      )
+    }
+  }
+
   test("decode batch tuples with common tags before and after data") {
     val metrics =
       """

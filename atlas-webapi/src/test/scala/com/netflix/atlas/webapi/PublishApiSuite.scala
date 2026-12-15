@@ -128,6 +128,57 @@ class PublishApiSuite extends MUnitRouteSuite {
     }
   }
 
+  test("publish batch with common tags and no metrics") {
+    Post("/api/v1/publish", """{"tags": {"app": "test"}}""") ~> routes ~> check {
+      assertEquals(response.status, StatusCodes.BadRequest)
+      assertEquals(lastUpdate, Nil)
+    }
+  }
+
+  test("publish datapoint without tags") {
+    val json = s"""{
+        "metrics": [
+          {
+            "timestamp": ${System.currentTimeMillis()},
+            "value": 42.0
+          }
+        ]
+      }"""
+    Post("/api/v1/publish", json) ~> routes ~> check {
+      assertEquals(response.status, StatusCodes.BadRequest)
+    }
+  }
+
+  test("publish datapoint without tags but with common tags") {
+    val json = s"""{
+        "tags": {"name": "cpuUser"},
+        "metrics": [
+          {
+            "timestamp": ${System.currentTimeMillis()},
+            "value": 42.0
+          }
+        ]
+      }"""
+    Post("/api/v1/publish", json) ~> routes ~> check {
+      assertEquals(response.status, StatusCodes.OK)
+    }
+  }
+
+  test("publish metric is not an object") {
+    val dp = s"""{"tags": {"name": "a"}, "timestamp": ${
+        System.currentTimeMillis()
+      }, "value": 1.0}"""
+    Post("/api/v1/publish", s"""{"metrics": [42, $dp]}""") ~> routes ~> check {
+      assertEquals(response.status, StatusCodes.BadRequest)
+    }
+  }
+
+  test("publish metrics is not an array") {
+    Post("/api/v1/publish", """{"metrics": {"a": 1}}""") ~> routes ~> check {
+      assertEquals(response.status, StatusCodes.BadRequest)
+    }
+  }
+
   test("publish tag value is null") {
     val json = s"""{
         "metrics": [
