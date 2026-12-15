@@ -102,7 +102,8 @@ object LocalPublishActor {
     def update(vs: List[DatapointTuple]): Unit = {
       val now = registry.clock().wallTime()
       vs.foreach { v =>
-        numReceived.record(now - v.timestamp)
+        // The bucket function compares nanoseconds, the age is in milliseconds
+        numReceived.record(TimeUnit.MILLISECONDS.toNanos(now - v.timestamp))
         v.tags.get(TagKey.dsType) match {
           case Some("counter") => cache.updateCounter(v.id, v.tags, v.timestamp, v.value)
           case Some("gauge")   => cache.updateGauge(v.id, v.tags, v.timestamp, v.value)
