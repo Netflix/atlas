@@ -221,6 +221,19 @@ class FetchRequestSourceSuite extends FunSuite {
     }
   }
 
+  test("presentation metadata with axis_per_line") {
+    // The graph metadata is built before there are any lines, there is nothing to split
+    val uri = s"$defaultUri&hints=presentation-metadata&axis_per_line=1"
+    withFixture(new DefaultRegistry, uri = uri) { (system, _, source) =>
+      implicit val sys: ActorSystem = system
+      val parts = Await.result(source.runWith(Sink.seq), 30.seconds)
+      val messages = parts.map(_.data().utf8String).toList
+      assert(messages.exists(_.contains("\"type\":\"graph-metadata\"")), messages.mkString)
+      assert(!messages.exists(_.contains("\"type\":\"error\"")), messages.mkString)
+      assert(messages.last.contains("\"type\":\"close\""), messages.last)
+    }
+  }
+
   test("db failure is reported as an error") {
     withFixture(new DefaultRegistry, new FailingDb) { (system, _, source) =>
       implicit val sys: ActorSystem = system
