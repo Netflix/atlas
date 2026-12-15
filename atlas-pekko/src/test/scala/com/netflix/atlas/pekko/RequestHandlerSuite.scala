@@ -17,6 +17,7 @@ package com.netflix.atlas.pekko
 
 import org.apache.pekko.actor.ActorSystem
 
+import com.github.luben.zstd.Zstd
 import java.io.ByteArrayOutputStream
 import java.util.zip.GZIPOutputStream
 import org.apache.pekko.http.scaladsl.model.HttpEntity
@@ -187,6 +188,10 @@ class RequestHandlerSuite extends MUnitRouteSuite {
 
   private def gzip(s: String): Array[Byte] = gzip(s.getBytes("UTF-8"))
 
+  private def zstd(s: String): Array[Byte] = Zstd.compress(s.getBytes("UTF-8"))
+
+  private val zstdHeader = `Content-Encoding`(ZstdDecoder.encoding)
+
   private val gzipHeader = `Content-Encoding`(HttpEncodings.gzip)
 
   test("/jsonparse") {
@@ -244,6 +249,57 @@ class RequestHandlerSuite extends MUnitRouteSuite {
     val data = gzip("\"foo\"")
     val content = HttpEntity(data.take(data.length - 6))
     Post("/jsonparse", content).addHeader(gzipHeader) ~> routes ~> check {
+      assertEquals(response.status, StatusCodes.BadRequest)
+    }
+  }
+
+  test("/jsonparse with zstd request") {
+    val content = HttpEntity(zstd("\"foo\""))
+    Post("/jsonparse", content).addHeader(zstdHeader) ~> routes ~> check {
+      assertEquals(response.status, StatusCodes.OK)
+      assertEquals(responseAs[String], "foo")
+    }
+  }
+
+  test("/jsonparse with smile content and zstd") {
+    val content = HttpEntity(
+      CustomMediaTypes.`application/x-jackson-smile`.toContentType,
+      Zstd.compress(Json.smileEncode("foo"))
+    )
+    Post("/jsonparse", content).addHeader(zstdHeader) ~> routes ~> check {
+      assertEquals(response.status, StatusCodes.OK)
+      assertEquals(responseAs[String], "foo")
+    }
+  }
+
+  test("/jsonparse with zstd request larger than a chunk") {
+    val value = "a" * (1024 * 1024)
+    val content = HttpEntity(zstd(s"\"$value\""))
+    Post("/jsonparse", content).addHeader(zstdHeader) ~> routes ~> check {
+      assertEquals(response.status, StatusCodes.OK)
+      assertEquals(responseAs[String], value)
+    }
+  }
+
+  test("/jsonparse with zstd request with multiple frames") {
+    val content = HttpEntity(zstd("\"fo") ++ zstd("o\""))
+    Post("/jsonparse", content).addHeader(zstdHeader) ~> routes ~> check {
+      assertEquals(response.status, StatusCodes.OK)
+      assertEquals(responseAs[String], "foo")
+    }
+  }
+
+  test("/jsonparse with zstd header but body not compressed") {
+    val content = HttpEntity("\"foo\"")
+    Post("/jsonparse", content).addHeader(zstdHeader) ~> routes ~> check {
+      assertEquals(response.status, StatusCodes.BadRequest)
+    }
+  }
+
+  test("/jsonparse with zstd header but truncated body") {
+    val data = zstd("\"foo\"")
+    val content = HttpEntity(data.take(data.length - 2))
+    Post("/jsonparse", content).addHeader(zstdHeader) ~> routes ~> check {
       assertEquals(response.status, StatusCodes.BadRequest)
     }
   }

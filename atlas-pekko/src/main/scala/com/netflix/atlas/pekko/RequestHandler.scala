@@ -146,6 +146,15 @@ object RequestHandler extends StrictLogging {
     }
   }
 
+  // Decoders for requests, same as the default set used with the `decodeRequest` directive with
+  // support for zstd added.
+  private val RequestDecoders = Seq(
+    Coders.NoCoding,
+    Coders.Gzip,
+    Coders.Deflate,
+    ZstdDecoder
+  )
+
   // Custom set of encoders, same as the default set used with the `encodeResponse` directive
   // except that the compression level is set to best speed rather than the default to reduce
   // the computation overhead
@@ -191,7 +200,7 @@ object RequestHandler extends StrictLogging {
       if (!settings.handleCompression) finalRoutes
       else
         encodeResponseWith(Coders.NoCoding, CompressedResponseEncoders*) {
-          decodeRequest { finalRoutes }
+          decodeRequestWith(RequestDecoders*) { finalRoutes }
         }
 
     // Add a default exception handler

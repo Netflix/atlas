@@ -17,6 +17,7 @@ package com.netflix.atlas.pekko
 
 import org.apache.pekko.actor.ActorSystem
 
+import com.github.luben.zstd.Zstd
 import java.io.ByteArrayOutputStream
 import java.util.zip.GZIPOutputStream
 import org.apache.pekko.http.scaladsl.model.HttpEntity
@@ -119,6 +120,28 @@ class RequestHandlerNoCompressionSuite extends MUnitRouteSuite {
       gzip(Json.smileEncode("foo"))
     )
     Post("/jsonparse", content).addHeader(gzipHeader) ~> routes ~> check {
+      assertEquals(response.status, StatusCodes.OK)
+      assertEquals(responseAs[String], "foo")
+    }
+  }
+
+  // The server does not handle the encoding, the data is recognized when it is read
+  private val zstdHeader = `Content-Encoding`(ZstdDecoder.encoding)
+
+  test("/jsonparse with zstd request") {
+    val content = HttpEntity(Zstd.compress("\"foo\"".getBytes("UTF-8")))
+    Post("/jsonparse", content).addHeader(zstdHeader) ~> routes ~> check {
+      assertEquals(response.status, StatusCodes.OK)
+      assertEquals(responseAs[String], "foo")
+    }
+  }
+
+  test("/jsonparse with smile content and zstd") {
+    val content = HttpEntity(
+      CustomMediaTypes.`application/x-jackson-smile`.toContentType,
+      Zstd.compress(Json.smileEncode("foo"))
+    )
+    Post("/jsonparse", content).addHeader(zstdHeader) ~> routes ~> check {
       assertEquals(response.status, StatusCodes.OK)
       assertEquals(responseAs[String], "foo")
     }

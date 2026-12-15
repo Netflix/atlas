@@ -72,6 +72,7 @@ object Dependencies {
   val spectatorM2       = "com.netflix.spectator" % "spectator-reg-metrics2" % spectator
   val springContext     = "org.springframework" % "spring-context" % spring
   val typesafeConfig    = "com.typesafe" % "config" % "1.4.9"
+  val zstdJni           = "com.github.luben" % "zstd-jni" % "1.6.0-2"
 }
 
 // format: on
