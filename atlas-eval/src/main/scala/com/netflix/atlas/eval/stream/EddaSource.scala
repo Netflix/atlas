@@ -69,7 +69,7 @@ private[stream] object EddaSource extends StrictLogging {
     res: HttpResponse
   ): Source[GroupResponse, Any] = {
     PekkoHttpClient
-      .unzipIfNeeded(res)
+      .decodeIfNeeded(res)
       .reduce(_ ++ _)
       .recover {
         case t: Throwable =>
