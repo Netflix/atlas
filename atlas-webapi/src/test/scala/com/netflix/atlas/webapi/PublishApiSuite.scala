@@ -19,12 +19,21 @@ import org.apache.pekko.actor.Actor
 import org.apache.pekko.actor.Props
 import org.apache.pekko.http.scaladsl.model.HttpResponse
 import org.apache.pekko.http.scaladsl.model.StatusCodes
+import org.apache.pekko.http.scaladsl.model.headers.RawHeader
+import org.apache.pekko.http.scaladsl.server.Directives.*
+import org.apache.pekko.http.scaladsl.server.Route
 import org.apache.pekko.http.scaladsl.testkit.RouteTestTimeout
 import com.netflix.atlas.core.model.DatapointTuple
+import com.netflix.atlas.pekko.CallerContext
+import com.netflix.atlas.pekko.CustomDirectives
+import com.netflix.atlas.pekko.CustomRejection
+import com.netflix.atlas.pekko.Principal
+import com.netflix.atlas.pekko.RequestAuthenticator
 import com.netflix.atlas.pekko.RequestHandler
 import com.netflix.atlas.pekko.testkit.MUnitRouteSuite
 import com.netflix.atlas.webapi.PublishApi.FailureMessage
 import com.netflix.atlas.webapi.PublishApi.PublishRequest
+import com.typesafe.config.ConfigFactory
 
 class PublishApiSuite extends MUnitRouteSuite {
 
@@ -203,11 +212,90 @@ class PublishApiSuite extends MUnitRouteSuite {
       assertEquals(lastUpdate, PublishPayloads.decodeBatch(json))
     }
   }
+
+  // A strict authenticator is how to require an identified caller for the publish endpoints, no
+  // setting on the API is needed. See `StrictAppAuthenticator`.
+  private val strictRoutes = {
+    val config = ConfigFactory
+      .parseString(
+        s"""atlas.pekko.request-handler.authenticator = "${
+            classOf[StrictAppAuthenticator].getName
+          }""""
+      )
+      .withFallback(ConfigFactory.load())
+    RequestHandler.standardOptions((new PublishApi).routes, RequestHandler.Settings(config))
+  }
+
+  private val batch = s"""{
+      "metrics": [
+        {
+          "tags": {"name": "cpuUser"},
+          "timestamp": ${System.currentTimeMillis()},
+          "value": 42.0
+        }
+      ]
+    }"""
+
+  test("strict authenticator rejects publish without a caller") {
+    lastUpdate = Nil
+    Post("/api/v1/publish", batch) ~> strictRoutes ~> check {
+      assertEquals(response.status, StatusCodes.Unauthorized)
+      assertEquals(lastUpdate, Nil)
+    }
+  }
+
+  test("strict authenticator rejects publish-fast without a caller") {
+    lastUpdate = Nil
+    Post("/api/v1/publish-fast", batch) ~> strictRoutes ~> check {
+      assertEquals(response.status, StatusCodes.Unauthorized)
+      assertEquals(lastUpdate, Nil)
+    }
+  }
+
+  test("strict authenticator accepts publish with a caller") {
+    lastUpdate = Nil
+    Post("/api/v1/publish", batch).addHeader(
+      RawHeader(AppHeader, "test-app")
+    ) ~> strictRoutes ~> check {
+      assertEquals(response.status, StatusCodes.OK)
+      assertEquals(lastUpdate, PublishPayloads.decodeBatch(batch))
+    }
+  }
+
+  test("strict authenticator leaves the health check open") {
+    Get("/ok") ~> strictRoutes ~> check {
+      assertEquals(response.status, StatusCodes.OK)
+    }
+  }
 }
 
 object PublishApiSuite {
 
   @volatile var lastUpdate: List[DatapointTuple] = Nil
+
+  /** Header used by the test authenticator to identify the calling app. */
+  val AppHeader = "X-Test-App"
+
+  /**
+    * Example of a strict authenticator. It establishes the caller from a header and rejects the
+    * request with a 401 if the header is missing, so no route behind it can be reached by an
+    * anonymous caller. The header is trivially spoofable by any client, so it is only suitable
+    * for a test. A real implementation would use the transport or an upstream proxy.
+    */
+  class StrictAppAuthenticator extends RequestAuthenticator {
+
+    override def apply(route: Route): Route = {
+      optionalHeaderValueByName(AppHeader) {
+        case Some(app) =>
+          val principal = Principal(Principal.Kind.App, app)
+          CustomDirectives.recordCaller(CallerContext(principal, principal, None)) {
+            route
+          }
+        case None =>
+          reject(CustomRejection(StatusCodes.Unauthorized, "caller identity is required"))
+      }
+    }
+  }
 
   class TestActor extends Actor {
 
