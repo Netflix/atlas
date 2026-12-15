@@ -15,7 +15,6 @@
  */
 package com.netflix.atlas.lwcapi
 
-import java.util.concurrent.TimeUnit
 import com.github.benmanes.caffeine.cache.Caffeine
 import com.netflix.atlas.core.model.EventExpr
 import com.netflix.atlas.core.model.Query
@@ -51,11 +50,15 @@ class ExpressionSplitter(config: Config) {
     * to sync with. This cache prevents the reprocessing for expressions that have already
     * been seen recently.
     *
+    * The cache is also bounded by size so that a client sending many distinct expressions
+    * cannot grow it without limit.
+    *
     * Note: do not use LoadingCache, see `getFromCache`.
     */
   private val exprCache = Caffeine
     .newBuilder()
-    .expireAfterAccess(10, TimeUnit.MINUTES)
+    .maximumSize(config.getLong("atlas.lwcapi.exprs-cache-max-size"))
+    .expireAfterAccess(config.getDuration("atlas.lwcapi.exprs-cache-expire-after-access"))
     .build[String, Try[List[DataExprMeta]]]()
 
   private def toSpectatorQuery(query: Query): SpectatorQuery = {
@@ -100,6 +103,12 @@ class ExpressionSplitter(config: Config) {
     } else {
       value
     }
+  }
+
+  /** Number of entries in the expression cache after pending evictions. Used for tests. */
+  private[lwcapi] def cacheSize: Long = {
+    exprCache.cleanUp()
+    exprCache.estimatedSize()
   }
 
   def split(expression: String, exprType: ExprType, frequency: Long): List[Subscription] = {
