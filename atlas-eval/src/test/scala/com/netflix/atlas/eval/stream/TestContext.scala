@@ -21,6 +21,7 @@ import org.apache.pekko.stream.Materializer
 import com.netflix.spectator.api.NoopRegistry
 import com.netflix.spectator.api.Registry
 import com.typesafe.config.ConfigFactory
+import com.typesafe.config.ConfigValueFactory
 import org.apache.pekko.http.scaladsl.model.StatusCodes
 
 import scala.util.Success
@@ -98,9 +99,14 @@ object TestContext {
   def createContext(
     mat: Materializer,
     response: Try[HttpResponse] = Success(HttpResponse(StatusCodes.OK)),
-    registry: Registry = new NoopRegistry
+    registry: Registry = new NoopRegistry,
+    numBuffers: Int = 2
   ): StreamContext = {
-    new StreamContext(config, mat, registry) {
+    val cfg = config.withValue(
+      "atlas.eval.stream.num-buffers",
+      ConfigValueFactory.fromAnyRef(numBuffers)
+    )
+    new StreamContext(cfg, mat, registry) {
 
       override def httpClient(name: String): SimpleClient = {
         PekkoHttpClient.create(response).simpleFlow()

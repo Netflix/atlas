@@ -103,7 +103,7 @@ private[stream] class TimeGrouped(
         var min = 0
         while (i < timestamps.length) {
           if (timestamps(i) == t) return i
-          if (i > 0 && timestamps(i) < timestamps(i - 1)) min = i
+          if (timestamps(i) < timestamps(min)) min = i
           i += 1
         }
         -min - 1
