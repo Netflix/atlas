@@ -18,6 +18,7 @@ package com.netflix.atlas.eval.graph
 import org.apache.pekko.http.scaladsl.model.HttpRequest
 import org.apache.pekko.http.scaladsl.model.Uri
 import org.apache.pekko.http.scaladsl.model.headers.Host
+import org.apache.pekko.http.scaladsl.model.headers.RawHeader
 import com.netflix.atlas.chart.model.LineDef
 import com.netflix.atlas.chart.util.GraphAssertions
 import com.netflix.atlas.chart.util.PngImage
@@ -701,6 +702,15 @@ class GrapherSuite extends FunSuite {
 
   private def mkRequest(host: String, expr: String = "name,sps,:eq,:sum"): HttpRequest = {
     HttpRequest(uri = Uri(s"/api/v1/graph?q=$expr"), headers = List(Host(host)))
+  }
+
+  test("preserve the B3 single header in graph config") {
+    val b3 = RawHeader("B3", "463ac35c9f6413ad48485a3953bb6124-a2fb4a1d1a96d312-0")
+    val request = HttpRequest(
+      uri = Uri("/api/v2/fetch?q=name,sps,:eq,:sum"),
+      headers = List(b3, RawHeader("X-Request-Id", "request"))
+    )
+    assertEquals(grapher.toGraphConfig(request).b3Headers, List(b3))
   }
 
   test("host rewrite: no match") {

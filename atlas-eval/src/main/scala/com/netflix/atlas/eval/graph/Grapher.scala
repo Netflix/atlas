@@ -66,6 +66,7 @@ case class Grapher(settings: DefaultSettings) {
     caller: CallerContext = CallerContext.Anonymous
   ): GraphConfig = {
     val config = rewriteBasedOnHost(request, toGraphConfig(request.uri))
+    val b3Headers = request.headers.filter(h => b3HeaderNames.contains(h.lowercaseName())).toList
 
     // Check if the request is coming from a browser
     val agent = request.headers
@@ -80,9 +81,14 @@ case class Grapher(settings: DefaultSettings) {
         .find(_.is("origin"))
         .flatMap(h => Cors.normalizedOrigin(h.value()))
         .getOrElse("default")
-      config.copy(isBrowser = isBrowser, id = IdParamSanitizer.sanitize(origin), caller = caller)
+      config.copy(
+        isBrowser = isBrowser,
+        id = IdParamSanitizer.sanitize(origin),
+        caller = caller,
+        b3Headers = b3Headers
+      )
     } else {
-      config.copy(isBrowser = isBrowser, caller = caller)
+      config.copy(isBrowser = isBrowser, caller = caller, b3Headers = b3Headers)
     }
   }
 
@@ -538,6 +544,15 @@ case class Grapher(settings: DefaultSettings) {
 }
 
 object Grapher {
+
+  private val b3HeaderNames = Set(
+    "b3",
+    "x-b3-traceid",
+    "x-b3-spanid",
+    "x-b3-parentspanid",
+    "x-b3-sampled",
+    "x-b3-flags"
+  )
 
   def apply(root: Config): Grapher = Grapher(DefaultSettings(root))
 

@@ -19,6 +19,7 @@ import java.awt.Color
 import java.time.Instant
 import java.time.ZoneId
 import org.apache.pekko.http.scaladsl.model.ContentType
+import org.apache.pekko.http.scaladsl.model.HttpHeader
 import com.netflix.atlas.chart.Colors
 import com.netflix.atlas.chart.GraphEngine
 import com.netflix.atlas.chart.model.GraphDef
@@ -54,7 +55,9 @@ case class GraphConfig(
   uri: String,
   // Identity of the caller, populated from the request by the endpoint so downstream data access
   // can be attributed to a caller. Defaults to the anonymous caller when not established.
-  caller: CallerContext = CallerContext.Anonymous
+  caller: CallerContext = CallerContext.Anonymous,
+  // Preserve the trace context across actor and stream boundaries.
+  b3Headers: List[HttpHeader] = Nil
 ) {
 
   import GraphConfig.*
