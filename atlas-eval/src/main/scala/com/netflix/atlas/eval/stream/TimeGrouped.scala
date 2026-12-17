@@ -103,7 +103,7 @@ private[stream] class TimeGrouped(
         var min = 0
         while (i < timestamps.length) {
           if (timestamps(i) == t) return i
-          if (i > 0 && timestamps(i) < timestamps(i - 1)) min = i
+          if (timestamps(i) < timestamps(min)) min = i
           i += 1
         }
         -min - 1
@@ -172,15 +172,24 @@ private[stream] class TimeGrouped(
               droppedOldUpdater.increment()
             }
           } else {
-            bufferedUpdater.increment()
             val i = findBuffer(t)
             if (i >= 0) {
+              bufferedUpdater.increment()
               aggregate(i, v)
             } else {
               val pos = -i - 1
-              builder ++= flush(pos)
-              aggregate(pos, v)
-              timestamps(pos) = t
+              if (t < timestamps(pos)) {
+                // Older than every buffered timestamp. Evicting a newer buffer to hold it
+                // would emit groups out of order and move the cutoff backwards.
+                if (!v.isHeartbeat) {
+                  droppedOldUpdater.increment()
+                }
+              } else {
+                bufferedUpdater.increment()
+                builder ++= flush(pos)
+                aggregate(pos, v)
+                timestamps(pos) = t
+              }
             }
           }
         }

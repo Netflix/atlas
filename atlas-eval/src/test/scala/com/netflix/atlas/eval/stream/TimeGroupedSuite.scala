@@ -56,10 +56,18 @@ class TimeGroupedSuite extends FunSuite {
       )
   }
 
-  private def run(data: List[AggrDatapoint]): List[TimeGroup] = {
+  private def run(
+    data: List[AggrDatapoint],
+    numBuffers: Int = 2,
+    batchSize: Int = Int.MaxValue
+  ): List[TimeGroup] = {
+    val ctx =
+      if (numBuffers == 2) context
+      else
+        TestContext.createContext(materializer, registry = registry, numBuffers = numBuffers)
     val future = Source
-      .single(DatapointsTuple(data))
-      .via(new TimeGrouped(context, host))
+      .apply(data.grouped(batchSize).map(vs => DatapointsTuple(vs)).toList)
+      .via(new TimeGrouped(ctx, host))
       .flatMapConcat(t => Source(t.groups))
       .runFold(List.empty[TimeGroup])((acc, g) => g :: acc)
     result(future)
@@ -124,6 +132,85 @@ class TimeGroupedSuite extends FunSuite {
 
   private def count(id: String): Long = {
     registry.counter("atlas.eval.datapoints", "id", id, "host", host).count()
+  }
+
+  test("properly orders out of order datapoints") {
+    val expected = List(
+      timeGroup(10, Nil),
+      timeGroup(20, Nil),
+      timeGroup(30, List(datapoint(30, 1), datapoint(30, 2))),
+      timeGroup(40, Nil),
+      timeGroup(50, Nil),
+      timeGroup(60, Nil)
+    )
+
+    for {
+      batchSize   <- List(1, Int.MaxValue)
+      permutation <- List(10L, 20L, 30L).permutations
+    } {
+      val data = (permutation ++ List(40L, 50L, 60L)).flatMap { t =>
+        if (t == 30L) List(datapoint(t, 1), datapoint(t, 2))
+        else List(AggrDatapoint.heartbeat(t, step))
+      }
+      assertEquals(
+        run(data, numBuffers = 3, batchSize = batchSize),
+        expected,
+        s"batchSize=$batchSize, input timestamps=$permutation"
+      )
+    }
+  }
+
+  test("drops datapoints at or before the last emitted timestamp and retains newer datapoints") {
+    val expected = List(
+      timeGroup(10, List(datapoint(10, 1))),
+      timeGroup(20, List(datapoint(20, 1))),
+      timeGroup(30, List(datapoint(30, 1), datapoint(30, 2))),
+      timeGroup(40, List(datapoint(40, 1))),
+      timeGroup(50, List(datapoint(50, 1))),
+      timeGroup(60, List(datapoint(60, 1)))
+    )
+
+    for {
+      batchSize   <- List(1, Int.MaxValue)
+      permutation <- List(10L, 20L, 30L).permutations
+    } {
+      val data = (permutation ++ List(40L, 50L)).map(t => datapoint(t, 1)) ++ List(
+        // Groups through timestamp 20 have been emitted; 30 is still buffered.
+        datapoint(10, 2), // Before the last emitted timestamp: dropped
+        datapoint(20, 2), // At the last emitted timestamp: dropped
+        datapoint(30, 2), // Newer timestamp: aggregated
+        datapoint(60, 1)
+      )
+      val before = counts
+      val groups = run(data, numBuffers = 3, batchSize = batchSize)
+      val after = counts
+      assertEquals(groups, expected, s"batchSize=$batchSize, input timestamps=$permutation")
+      assertEquals(after._1 - before._1, 7L) // Six timestamps and one accepted duplicate
+      assertEquals(after._2 - before._2, 2L) // Both duplicates of emitted timestamps
+    }
+  }
+
+  test("drops datapoints older than every buffered timestamp") {
+    // 10 and 20 have been emitted. The buffers hold 30, 40, and 50, so 25 has no buffer to
+    // join and must not evict 30 and move the cutoff backwards.
+    val data = List(10L, 20L, 30L, 40L, 50L, 25L, 60L).map(t => datapoint(t, 1))
+    val expected = List(
+      timeGroup(10, List(datapoint(10, 1))),
+      timeGroup(20, List(datapoint(20, 1))),
+      timeGroup(30, List(datapoint(30, 1))),
+      timeGroup(40, List(datapoint(40, 1))),
+      timeGroup(50, List(datapoint(50, 1))),
+      timeGroup(60, List(datapoint(60, 1)))
+    )
+
+    for (batchSize <- List(1, Int.MaxValue)) {
+      val before = counts
+      val groups = run(data, numBuffers = 3, batchSize = batchSize)
+      val after = counts
+      assertEquals(groups, expected, s"batchSize=$batchSize")
+      assertEquals(after._1 - before._1, 6L) // The dropped datapoint is not buffered
+      assertEquals(after._2 - before._2, 1L)
+    }
   }
 
   private def counts: (Long, Long) = {
