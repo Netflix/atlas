@@ -515,6 +515,23 @@ class UriDocumentAnalyzerSuite extends FunSuite {
     assertEquals(newText, "/api/v1/graph?q=caf%C3%A9,b,:swap")
   }
 
+  test("computeCodeActions: rewrite keeps supplementary characters") {
+    val (analyzer, _) = newAnalyzerWithClient()
+    val text = "/api/v1/graph?q=a,%20%F0%9F%98%80,:swap"
+    val uri = "test:actions-supplementary"
+    analyzer.updateDocument(uri, text)
+    val texts = analyzer
+      .computeCodeActions(uri)
+      .map(_.getRight)
+      .flatMap(a => Option(a.getEdit).toList)
+      .map(_.getChanges.get(uri).get(0).getNewText)
+    assert(texts.nonEmpty, "Expected a rewrite action")
+    texts.foreach { t =>
+      assert(t.contains("%F0%9F%98%80"), s"Expected the emoji to be kept: $t")
+      assert(!t.contains("%3F%3F"), s"Expected no replaced characters: $t")
+    }
+  }
+
   test("computeCodeActions: does not publish diagnostics for embedded expressions") {
     val published = scala.collection.mutable.ListBuffer.empty[String]
     val client = newClient(p => published += p.getUri)
