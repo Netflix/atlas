@@ -276,7 +276,9 @@ object Strings {
   /**
     * Lenient url-encoder. The URLEncoder class provided in the jdk is eager to
     * percent encode making atlas expressions hard to read. This version assumes
-    * the only escaping necessary for '%', '&amp;', '+', '?', '=', and ' '.
+    * the only escaping necessary for '%', '&amp;', '+', '?', '=', and ' '. Non-ASCII
+    * characters are encoded as UTF-8, with a surrogate pair encoded as one character. A lone
+    * surrogate cannot be encoded and is replaced with '?' (`%3F`).
     */
   def urlEncode(s: String): String = {
     val buf = new java.lang.StringBuilder(s.length)
@@ -284,10 +286,18 @@ object Strings {
     var pos = 0
     while (pos < size) {
       val c = s.charAt(pos).toInt
-      if (c < 128)
+      if (c < 128) {
         buf.append(uriEscapes(c))
-      else
+      } else if (
+        Character.isHighSurrogate(c.toChar) && pos + 1 < size
+        && Character.isLowSurrogate(s.charAt(pos + 1))
+      ) {
+        // Encode a surrogate pair together, a lone surrogate would be replaced with '?'
+        buf.append(URLEncoder.encode(s.substring(pos, pos + 2), "UTF-8"))
+        pos += 1
+      } else {
         buf.append(URLEncoder.encode(c.toChar.toString, "UTF-8"))
+      }
       pos += 1
     }
     buf.toString

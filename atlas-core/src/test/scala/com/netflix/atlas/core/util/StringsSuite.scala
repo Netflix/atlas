@@ -241,6 +241,17 @@ class StringsSuite extends FunSuite {
     assertEquals(urlDecode(expected.toLowerCase(Locale.US)), str)
   }
 
+  test("urlEncode: supplementary characters") {
+    val str = "a\uD83D\uDE00b\u00e9"
+    val expected = "a%F0%9F%98%80b%C3%A9"
+    assertEquals(urlEncode(str), expected)
+  }
+
+  test("urlEncode: lone surrogates are replaced") {
+    assertEquals(urlEncode("\uD83Da"), "%3Fa")
+    assertEquals(urlEncode("a\uDE00"), "a%3F")
+  }
+
   test("urlEncode: CLDMTA-1582") {
     val str = "aggregator.http.post.(?!200)._count"
     val expected = "aggregator.http.post.(%3F!200)._count"
