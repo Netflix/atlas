@@ -378,8 +378,10 @@ class UriDocumentAnalyzer(
     data: List[Integer],
     param: QueryParam
   ): List[(Int, Int, Int)] = {
-    // ASL expressions are single-line, so delta line is always 0.
-    // We only need to accumulate the column delta.
+    // The decoded expression can have several lines if it has encoded line breaks (e.g. `%0A`),
+    // so track the line and column of each token and map them to an offset in the decoded text.
+    val decoded = param.decodedValue
+    var line = 0
     var col = 0
     data
       .map(_.intValue())
@@ -387,9 +389,15 @@ class UriDocumentAnalyzer(
       .flatMap { group =>
         if (group.size < 5) None
         else {
-          col = if (group(0) > 0) group(1) else col + group(1)
-          val absPos = decodedOffsetToRaw(param, col)
-          val endPos = decodedOffsetToRaw(param, col + group(2))
+          if (group(0) > 0) {
+            line += group(0)
+            col = group(1)
+          } else {
+            col += group(1)
+          }
+          val start = AslTextDocumentService.positionToOffset(decoded, line, col)
+          val absPos = decodedOffsetToRaw(param, start)
+          val endPos = decodedOffsetToRaw(param, start + group(2))
           Some((absPos, endPos - absPos, group(3)))
         }
       }

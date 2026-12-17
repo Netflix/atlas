@@ -255,6 +255,34 @@ class UriDocumentAnalyzerSuite extends FunSuite {
     assertEquals(numTokens.head._2, 2)
   }
 
+  test("semantic tokens: encoded line breaks in the expression") {
+    val analyzer = newAnalyzer()
+    val text = "/api/v1/graph?q=name,sps,:eq,%0A:sum,%0A(,nf.app,),:by"
+    val tokens = decodeTokens(analyzer.computeSemanticTokens(text))
+    // Tokens must not overlap
+    tokens.zip(tokens.drop(1)).foreach {
+      case (a, b) => assert(a._1 + a._2 <= b._1, s"overlapping tokens $a and $b in $tokens")
+    }
+    // Words after a line break are at their own position in the URI
+    Seq(":sum", ":by", "nf.app").foreach { word =>
+      val pos = text.indexOf(word)
+      assert(tokens.exists(t => t._1 == pos && t._2 == word.length), s"no token for $word: $tokens")
+    }
+  }
+
+  test("semantic tokens: indented lines and CRLF line breaks in the expression") {
+    val analyzer = newAnalyzer()
+    val text = "/api/v1/graph?q=name,sps,:eq,%0D%0A%20%20:sum,%0D%0A%20%20(,nf.app,),:by&s=e-3h"
+    val tokens = decodeTokens(analyzer.computeSemanticTokens(text))
+    tokens.zip(tokens.drop(1)).foreach {
+      case (a, b) => assert(a._1 + a._2 <= b._1, s"overlapping tokens $a and $b in $tokens")
+    }
+    Seq(":sum", ":by", "nf.app", "e-3h").foreach { word =>
+      val pos = text.indexOf(word)
+      assert(tokens.exists(t => t._1 == pos && t._2 == word.length), s"no token for $word: $tokens")
+    }
+  }
+
   test("semantic tokens: non-expression value is string") {
     val analyzer = newAnalyzer()
     val text = "/api/v1/graph?q=:true&s=e-3h"
