@@ -314,6 +314,17 @@ class UriDocumentAnalyzerSuite extends FunSuite {
     }
   }
 
+  test("semantic tokens: percent that is not an escape") {
+    val analyzer = newAnalyzer()
+    val text = "/api/v1/graph?q=:true,%s-%s&s=e-3h"
+    val tokens = decodeTokens(analyzer.computeSemanticTokens(text))
+    val pct = text.indexOf("%s-%s")
+    assert(tokens.contains((pct, 5, AslTokenTypes.String)), s"Expected token for %s-%s: $tokens")
+    // The next param is not part of the expression
+    val s = text.indexOf("&s=") + 1
+    assert(tokens.contains((s, 1, AslTokenTypes.Parameter)), s"Expected token for s: $tokens")
+  }
+
   test("semantic tokens: non-expression value is string") {
     val analyzer = newAnalyzer()
     val text = "/api/v1/graph?q=:true&s=e-3h"

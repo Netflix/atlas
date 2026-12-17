@@ -45,6 +45,34 @@ class UriParserSuite extends FunSuite {
     assertEquals(q.decodedValue, "a&b")
   }
 
+  test("percent that is not an escape does not hide the next &") {
+    // `%s&` is not an escape, so the `&` still ends the parameter
+    val text = "/api?q=%s&s=e-3h"
+    val parsed = UriParser.parse(text)
+    assertEquals(parsed.query.map(_.key.text), List("q", "s"))
+    assertEquals(parsed.query(0).value, UriSpan(7, 9, "%s"))
+    assertEquals(parsed.query(0).decodedValue, "%s")
+    assertEquals(parsed.query(1).value, UriSpan(12, 16, "e-3h"))
+  }
+
+  test("percent with one hex digit does not hide the next &") {
+    val parsed = UriParser.parse("/api?q=a%3&s=1")
+    assertEquals(parsed.query.map(_.key.text), List("q", "s"))
+    assertEquals(parsed.query(0).decodedValue, "a%3")
+  }
+
+  test("percent that is not an escape does not hide the next =") {
+    val parsed = UriParser.parse("/api?a%s=b&c=d")
+    assertEquals(parsed.query.map(_.key.text), List("a%s", "c"))
+    assertEquals(parsed.query.map(_.decodedValue), List("b", "d"))
+  }
+
+  test("percent at the end of the text") {
+    assertEquals(UriParser.parse("/api?q=a%").query.map(_.decodedValue), List("a%"))
+    assertEquals(UriParser.parse("/api?q=a%4").query.map(_.decodedValue), List("a%4"))
+    assertEquals(UriParser.parse("/api?q=a%41").query.map(_.decodedValue), List("aA"))
+  }
+
   test("percent-encoded = and ,") {
     val text = "/api?q=%3D%2C"
     val parsed = UriParser.parse(text)
