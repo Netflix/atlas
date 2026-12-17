@@ -58,9 +58,9 @@ trait TypedWord extends Word {
 
   /**
     * Like the default `matches`, but also accepts `StyleExpr` in positions that declare
-    * `TimeSeriesExprType`. Used by [[com.netflix.atlas.core.model.StylePassthrough]] and
-    * [[com.netflix.atlas.core.stacklang.TypedMacro]] to allow body words and downstream
-    * operations to handle style wrapping.
+    * `TimeSeriesExprType`. Used by [[com.netflix.atlas.core.model.StylePassthrough]], which
+    * is also mixed into [[com.netflix.atlas.core.stacklang.TypedMacro]], so the style can be
+    * removed before the word runs and applied to the result.
     */
   protected def matchesWithStylePassthrough(stack: List[Any]): Boolean =
     TypedWord.matchesWithStylePassthrough(parameters, stack)
@@ -146,7 +146,7 @@ object TypedWord {
 
   /**
     * Like `matches`, but also accepts `StyleExpr` where `TimeSeriesExprType` is expected.
-    * This avoids duplicating the matching loop in StylePassthrough and TypedMacro.
+    * This avoids duplicating the matching loop in StylePassthrough.
     */
   def matchesWithStylePassthrough(params: IndexedSeq[Parameter], stack: List[Any]): Boolean = {
     import com.netflix.atlas.core.model.ModelDataTypes
