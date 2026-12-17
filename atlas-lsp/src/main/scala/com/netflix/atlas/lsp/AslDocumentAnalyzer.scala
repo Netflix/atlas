@@ -1456,13 +1456,18 @@ class AslDocumentAnalyzer(
       AslTokenTypes.String
   }
 
-  /** Build an array of line start offsets for the given text. */
+  /**
+    * Build an array of line start offsets for the given text. As in the LSP specification, a
+    * line ends with `\n`, `\r\n`, or a lone `\r`.
+    */
   private def buildLineStarts(text: String): Array[Int] = {
     val starts = Array.newBuilder[Int]
     starts += 0
     var i = 0
     while (i < text.length) {
-      if (text.charAt(i) == '\n') starts += (i + 1)
+      val c = text.charAt(i)
+      if (c == '\n' || (c == '\r' && !(i + 1 < text.length && text.charAt(i + 1) == '\n')))
+        starts += (i + 1)
       i += 1
     }
     starts.result()

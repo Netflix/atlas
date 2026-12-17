@@ -311,6 +311,17 @@ class AslLspServerSuite extends FunSuite {
     assertEquals(wordTokens.head, (1, 0, 5, AslTokenTypes.Word))
   }
 
+  test("semantic tokens: CRLF and lone CR are line breaks") {
+    val server = newServer
+    Seq("a,\r\nb", "a,\rb").zipWithIndex.foreach {
+      case (text, i) =>
+        val uri = s"expr:st-cr$i"
+        openDocument(server, uri, text)
+        val tokens = decodeTokensMultiLine(requestSemanticTokens(server, uri))
+        assertEquals(tokens, List((0, 0, 1, AslTokenTypes.String), (1, 0, 1, AslTokenTypes.String)))
+    }
+  }
+
   //
   // code actions
   //
@@ -753,6 +764,20 @@ class AslLspServerSuite extends FunSuite {
     val text = "abc\ndef"
     assertEquals(AslTextDocumentService.positionToOffset(text, 0, 2), 2)
     assertEquals(AslTextDocumentService.positionToOffset(text, 1, 1), 5)
+  }
+
+  test("positionToOffset: lone CR and CRLF are line breaks") {
+    assertEquals(AslTextDocumentService.positionToOffset("ab\rcd", 1, 1), 4)
+    assertEquals(AslTextDocumentService.positionToOffset("ab\r\ncd", 1, 1), 5)
+    assertEquals(AslTextDocumentService.positionToOffset("a\r\rb", 2, 0), 3)
+  }
+
+  test("offsetToPosition: lone CR and CRLF are line breaks") {
+    val server = newServer
+    val pos = server.analyzer().offsetToPosition("ab\rcd", 4)
+    assertEquals((pos.getLine, pos.getCharacter), (1, 1))
+    val crlf = server.analyzer().offsetToPosition("ab\r\ncd", 5)
+    assertEquals((crlf.getLine, crlf.getCharacter), (1, 1))
   }
 
   //
