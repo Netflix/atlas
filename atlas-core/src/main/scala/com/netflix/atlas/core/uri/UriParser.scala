@@ -118,10 +118,18 @@ object UriParser {
     text.charAt(pos) == '&'
   }
 
-  /** Advance past current character, skipping `%XX` as a unit. */
+  /**
+    * Advance past current character, skipping `%XX` as a unit. A `%` that is not followed by
+    * two hex digits is not an escape, `decode` treats it as a literal, so it is one character.
+    */
   private def advance(text: String, pos: Int): Int = {
-    if (text.charAt(pos) == '%' && pos + 2 < text.length) pos + 3
+    if (text.charAt(pos) == '%' && isEscape(text, pos)) pos + 3
     else pos + 1
+  }
+
+  /** Check if there is a `%XX` escape at the position. */
+  private def isEscape(text: String, pos: Int): Boolean = {
+    pos + 2 < text.length && hexVal(text.charAt(pos + 1)) >= 0 && hexVal(text.charAt(pos + 2)) >= 0
   }
 
   private def parseParam(text: String, start: Int, end: Int): QueryParam = {
@@ -178,10 +186,8 @@ object UriParser {
     var i = 0
     while (i < len) {
       val ch = s.charAt(i)
-      val hi = if (ch == '%' && i + 2 < len) hexVal(s.charAt(i + 1)) else -1
-      val lo = if (hi >= 0) hexVal(s.charAt(i + 2)) else -1
-      if (hi >= 0 && lo >= 0) {
-        val b = ((hi << 4) | lo).toByte
+      if (ch == '%' && isEscape(s, i)) {
+        val b = ((hexVal(s.charAt(i + 1)) << 4) | hexVal(s.charAt(i + 2))).toByte
         // Any byte other than a continuation byte starts a new sequence. Flush the
         // incomplete sequence so the chars for the new byte map to the right offset.
         if ((b & 0xC0) != 0x80) bufLen = flushBytes(sb, buf, bufLen, bufStart, map)
