@@ -210,27 +210,32 @@ class UriDocumentAnalyzer(
     "heatmap_label"
   )
 
-  private def isKnownParam(name: String): Boolean = {
-    if (knownParams.contains(name)) return true
-    // Check for .N suffix (e.g., ylabel.0, u.1)
+  /**
+    * Split a parameter with an axis suffix, such as `ylabel.0` or `u.1`, into the base name and
+    * the axis. The base has to be a parameter that can be set per axis and the axis has to be
+    * a number.
+    */
+  private def axisParam(name: String): Option[(String, String)] = {
     val dotIdx = name.indexOf('.')
     if (dotIdx > 0 && dotIdx < name.length - 1) {
       val base = name.substring(0, dotIdx)
-      val suffix = name.substring(dotIdx + 1)
-      axisSuffixParams.contains(base) && suffix.forall(_.isDigit)
+      val axis = name.substring(dotIdx + 1)
+      // Only ASCII digits, `Char.isDigit` would also accept digits from other scripts
+      val digits = axis.forall(c => c >= '0' && c <= '9')
+      if (axisSuffixParams.contains(base) && digits) Some(base -> axis) else None
     } else {
-      false
+      None
     }
+  }
+
+  private def isKnownParam(name: String): Boolean = {
+    knownParams.contains(name) || axisParam(name).isDefined
   }
 
   private def paramDescription(name: String): Option[String] = {
     knownParams.get(name).orElse {
-      val dotIdx = name.indexOf('.')
-      if (dotIdx > 0) {
-        val base = name.substring(0, dotIdx)
-        knownParams.get(base).map(d => s"$d (axis ${name.substring(dotIdx + 1)})")
-      } else {
-        None
+      axisParam(name).flatMap {
+        case (base, axis) => knownParams.get(base).map(d => s"$d (axis $axis)")
       }
     }
   }
@@ -344,12 +349,14 @@ class UriDocumentAnalyzer(
         }
       }
 
-      // Parameter name
-      tokens += ((
-        param.key.start,
-        param.key.end - param.key.start,
-        AslTokenTypes.Parameter
-      ))
+      // Parameter name, there is nothing to mark for an empty parameter such as `&&`
+      if (param.key.end > param.key.start) {
+        tokens += ((
+          param.key.start,
+          param.key.end - param.key.start,
+          AslTokenTypes.Parameter
+        ))
+      }
 
       // = operator (only if there's a value span)
       if (param.key.end < param.value.start) {
@@ -508,7 +515,8 @@ class UriDocumentAnalyzer(
       symbols += pathSymbol
     }
 
-    for (param <- parsed.query) {
+    // An empty parameter such as `&&` has nothing to show in the outline
+    for (param <- parsed.query if param.value.end > param.key.start) {
       val range = new Range(
         new Position(0, param.key.start),
         new Position(0, param.value.end)
@@ -565,9 +573,10 @@ class UriDocumentAnalyzer(
       )
     }
 
-    // Check for unknown parameters
+    // Check for unknown parameters, an empty parameter such as `&&` is not reported
     for (param <- parsed.query) {
-      if (!isKnownParam(param.key.text)) {
+      val empty = param.key.text.isEmpty && param.value.text.isEmpty
+      if (!empty && !isKnownParam(param.key.text)) {
         val range = new Range(
           new Position(0, param.key.start),
           new Position(0, param.key.end)
