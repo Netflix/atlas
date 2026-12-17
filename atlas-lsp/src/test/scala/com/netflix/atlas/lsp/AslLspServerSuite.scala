@@ -711,6 +711,18 @@ class AslLspServerSuite extends FunSuite {
     }
   }
 
+  test("diagnostics: parameter error range with a list") {
+    // by: :true,(,name,node,),:by
+    // 01234567890123456789012345
+    // A list is one value on the stack, so its items do not shift the range of the other values
+    assertEquals(
+      paramDiagnostics("by: :true,(,name,node,),:by"),
+      paramDiagnostics("by: :true,(,name,),:by")
+    )
+    val diags = paramDiagnostics("by: :true,(,name,node,),:by")
+    assert(diags.exists(_.startsWith("[0-9] expected AggregateFunction")), diags.toString)
+  }
+
   test("diagnostics: :color with bad color value highlights the value") {
     // name,sps,:eq,:sum,12x,:color
     // 0123456789012345678901234567

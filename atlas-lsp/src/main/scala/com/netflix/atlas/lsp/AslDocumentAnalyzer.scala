@@ -124,42 +124,58 @@ class AslDocumentAnalyzer(
     * which argument is wrong rather than just seeing "no matches" on the word itself.
     */
   private[lsp] def computeParameterDiagnostics(tree: SyntaxTree): List[Diagnostic] = {
-    val flat = flattenNodes(tree.nodes)
     val diags = List.newBuilder[Diagnostic]
 
-    flat.zipWithIndex.foreach {
-      case (wn @ WordNode(_, _, stack, Some(d)), nodeIdx) if d.message.startsWith("no matches") =>
-        val name = wn.token.value.stripPrefix(":")
-        val candidates = interpreter.vocabulary.filter(_.name == name).collect {
-          case tw: TypedWord => tw
-        }
-        bestCandidate(candidates, stack).foreach { tw =>
-          val sourceMap = buildStackSourceMap(flat, nodeIdx)
-          val params = tw.parameters
-          val n = params.length
-          // Parameters are in user-facing order (deepest first), stack has top first
-          var i = 0
-          while (i < n && i < stack.length) {
-            val param = params(n - 1 - i)
-            val value = stack(i)
-            if (param.dataType.extract(value).isEmpty) {
-              sourceMap.get(i).foreach { span =>
-                val desc = param.dataType.description
-                val expected =
-                  if (desc.nonEmpty) s"${param.dataType.name} ($desc)"
-                  else param.dataType.name
-                val got = formatValueBrief(value)
-                val msg = s"expected $expected, got $got"
-                diags += Diagnostic(span, msg, Severity.Error)
+    sequences(tree.nodes).foreach { nodes =>
+      nodes.indices.foreach { nodeIdx =>
+        nodes(nodeIdx) match {
+          case wn @ WordNode(_, _, stack, Some(d)) if d.message.startsWith("no matches") =>
+            val name = wn.token.value.stripPrefix(":")
+            val candidates = interpreter.vocabulary.filter(_.name == name).collect {
+              case tw: TypedWord => tw
+            }
+            bestCandidate(candidates, stack).foreach { tw =>
+              val sourceMap = buildStackSourceMap(nodes, nodeIdx)
+              val params = tw.parameters
+              val n = params.length
+              // Parameters are in user-facing order (deepest first), stack has top first
+              var i = 0
+              while (i < n && i < stack.length) {
+                val param = params(n - 1 - i)
+                val value = stack(i)
+                if (param.dataType.extract(value).isEmpty) {
+                  sourceMap.get(i).foreach { span =>
+                    val desc = param.dataType.description
+                    val expected =
+                      if (desc.nonEmpty) s"${param.dataType.name} ($desc)"
+                      else param.dataType.name
+                    val got = formatValueBrief(value)
+                    val msg = s"expected $expected, got $got"
+                    diags += Diagnostic(span, msg, Severity.Error)
+                  }
+                }
+                i += 1
               }
             }
-            i += 1
-          }
+          case _ =>
         }
-      case _ =>
+      }
     }
 
     diags.result()
+  }
+
+  /**
+    * Find the sequences of sibling nodes that are executed on the same stack, starting with
+    * the top level. A list is a single value in its sequence, so its items are a separate
+    * sequence. The sequences are indexed so that looking up a node is cheap, otherwise the
+    * time to check an expression would grow with the square of its length.
+    */
+  private def sequences(nodes: List[SyntaxNode]): List[IndexedSeq[SyntaxNode]] = {
+    nodes.toIndexedSeq :: nodes.flatMap {
+      case n: ListNode => sequences(n.children)
+      case _           => Nil
+    }
   }
 
   /** Find the candidate TypedWord whose parameters best match the given stack. */
@@ -183,14 +199,14 @@ class AslDocumentAnalyzer(
   /**
     * Build a mapping from stack position (0 = top) to the source node span that
     * produced the value at that position, relative to the error word at `errorIdx`.
-    * Walk backwards through the flat node list, replaying stack effects.
+    * Walk backwards through the sibling nodes, replaying stack effects.
     *
     * We maintain a virtual stack that tracks which items in the error word's stack
     * came from which node. `skip` counts items that need to be consumed by
     * intermediate words and should not be mapped.
     */
   private def buildStackSourceMap(
-    flat: List[SyntaxNode],
+    nodes: IndexedSeq[SyntaxNode],
     errorIdx: Int
   ): Map[Int, Span] = {
     val result = scala.collection.mutable.Map[Int, Span]()
@@ -200,12 +216,13 @@ class AslDocumentAnalyzer(
     var skip = 0
     var i = errorIdx - 1
     while (i >= 0) {
-      flat(i) match {
-        case ln: LiteralNode =>
+      nodes(i) match {
+        case n @ (_: LiteralNode | _: ListNode) =>
+          // A list is a single value on the stack
           if (skip > 0) {
             skip -= 1
           } else {
-            result(pos) = ln.span
+            result(pos) = n.span
             pos += 1
           }
         case wn: WordNode =>
