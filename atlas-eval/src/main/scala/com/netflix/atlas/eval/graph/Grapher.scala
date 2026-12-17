@@ -66,6 +66,8 @@ case class Grapher(settings: DefaultSettings) {
     caller: CallerContext = CallerContext.Anonymous
   ): GraphConfig = {
     val config = rewriteBasedOnHost(request, toGraphConfig(request.uri))
+    val traceHeaders =
+      request.headers.filter(h => TraceHeaderNames.contains(h.lowercaseName())).toList
 
     // Check if the request is coming from a browser
     val agent = request.headers
@@ -80,9 +82,14 @@ case class Grapher(settings: DefaultSettings) {
         .find(_.is("origin"))
         .flatMap(h => Cors.normalizedOrigin(h.value()))
         .getOrElse("default")
-      config.copy(isBrowser = isBrowser, id = IdParamSanitizer.sanitize(origin), caller = caller)
+      config.copy(
+        isBrowser = isBrowser,
+        id = IdParamSanitizer.sanitize(origin),
+        caller = caller,
+        traceHeaders = traceHeaders
+      )
     } else {
-      config.copy(isBrowser = isBrowser, caller = caller)
+      config.copy(isBrowser = isBrowser, caller = caller, traceHeaders = traceHeaders)
     }
   }
 
@@ -538,6 +545,24 @@ case class Grapher(settings: DefaultSettings) {
 }
 
 object Grapher {
+
+  /**
+    * Request headers that carry distributed trace context. These are passed through to the
+    * data backend as-is, without translating between formats, so the backend can continue the
+    * caller's trace. Both W3C Trace Context and B3 are included while callers migrate from B3.
+    */
+  private[graph] val TraceHeaderNames = Set(
+    // W3C Trace Context
+    "traceparent",
+    "tracestate",
+    // B3
+    "b3",
+    "x-b3-traceid",
+    "x-b3-spanid",
+    "x-b3-parentspanid",
+    "x-b3-sampled",
+    "x-b3-flags"
+  )
 
   def apply(root: Config): Grapher = Grapher(DefaultSettings(root))
 

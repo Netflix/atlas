@@ -18,6 +18,7 @@ package com.netflix.atlas.eval.graph
 import org.apache.pekko.http.scaladsl.model.HttpRequest
 import org.apache.pekko.http.scaladsl.model.Uri
 import org.apache.pekko.http.scaladsl.model.headers.Host
+import org.apache.pekko.http.scaladsl.model.headers.RawHeader
 import com.netflix.atlas.chart.model.LineDef
 import com.netflix.atlas.chart.util.GraphAssertions
 import com.netflix.atlas.chart.util.PngImage
@@ -701,6 +702,43 @@ class GrapherSuite extends FunSuite {
 
   private def mkRequest(host: String, expr: String = "name,sps,:eq,:sum"): HttpRequest = {
     HttpRequest(uri = Uri(s"/api/v1/graph?q=$expr"), headers = List(Host(host)))
+  }
+
+  private def traceHeaders(
+    headers: RawHeader*
+  ): List[org.apache.pekko.http.scaladsl.model.HttpHeader] = {
+    val request = HttpRequest(
+      uri = Uri("/api/v2/fetch?q=name,sps,:eq,:sum"),
+      headers = RawHeader("X-Request-Id", "request") :: headers.toList
+    )
+    grapher.toGraphConfig(request).traceHeaders
+  }
+
+  test("trace headers: W3C trace context") {
+    val traceparent =
+      RawHeader("Traceparent", "00-463ac35c9f6413ad48485a3953bb6124-a2fb4a1d1a96d312-01")
+    val tracestate = RawHeader("tracestate", "vendor=value")
+    assertEquals(traceHeaders(traceparent, tracestate), List(traceparent, tracestate))
+  }
+
+  test("trace headers: B3 single header") {
+    val b3 = RawHeader("B3", "463ac35c9f6413ad48485a3953bb6124-a2fb4a1d1a96d312-0")
+    assertEquals(traceHeaders(b3), List(b3))
+  }
+
+  test("trace headers: B3 multiple headers") {
+    val headers = List(
+      RawHeader("X-B3-TraceId", "463ac35c9f6413ad48485a3953bb6124"),
+      RawHeader("X-B3-SpanId", "a2fb4a1d1a96d312"),
+      RawHeader("X-B3-ParentSpanId", "0020000000000001"),
+      RawHeader("X-B3-Sampled", "1"),
+      RawHeader("X-B3-Flags", "1")
+    )
+    assertEquals(traceHeaders(headers*), headers)
+  }
+
+  test("trace headers: none") {
+    assertEquals(traceHeaders(), Nil)
   }
 
   test("host rewrite: no match") {
