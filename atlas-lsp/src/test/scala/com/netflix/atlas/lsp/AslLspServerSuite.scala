@@ -845,6 +845,27 @@ class AslLspServerSuite extends FunSuite {
     assertEquals(children(1).getKind, org.eclipse.lsp4j.SymbolKind.String)
   }
 
+  test("documentSymbol: ranges on several lines") {
+    val server = newServer
+    // Lines: "a,", "(,b,c,),", ":swap"
+    val text = "a,\n(,b,c,),\n:swap"
+    val swap = requestDocumentSymbols(server, text).head
+    def pos(line: Int, character: Int) = new org.eclipse.lsp4j.Position(line, character)
+    // The range of a word starts at its first child and ends at the word
+    assertEquals(swap.getSelectionRange.getStart, pos(2, 0))
+    assertEquals(swap.getSelectionRange.getEnd, pos(2, 5))
+    assertEquals(swap.getRange.getStart, pos(0, 0))
+    assertEquals(swap.getRange.getEnd, pos(2, 5))
+    val children = swap.getChildren.asScala.toList
+    val list = children(1)
+    assertEquals(list.getName, "(...)")
+    assertEquals(list.getRange.getStart, pos(1, 0))
+    assertEquals(list.getRange.getEnd, pos(1, 7))
+    assertEquals(list.getSelectionRange.getEnd, pos(1, 1))
+    val items = list.getChildren.asScala.toList
+    assertEquals(items.map(_.getRange.getStart), List(pos(1, 2), pos(1, 4)))
+  }
+
   test("documentSymbol: eq+sum nested with detail") {
     val server = new AslLspServer(StyleVocabulary)
     val symbols = requestDocumentSymbols(server, "name,sps,:eq,:sum")

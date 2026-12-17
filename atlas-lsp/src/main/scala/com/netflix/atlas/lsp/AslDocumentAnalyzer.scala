@@ -493,11 +493,11 @@ class AslDocumentAnalyzer(
 
   def computeDocumentSymbols(text: String): List[DocumentSymbol] = {
     val tree = interpreter.syntaxTree(text, vars)
-    buildDocumentSymbols(text, tree.nodes)
+    buildDocumentSymbols(new Positions(text), tree.nodes)
   }
 
   private def buildDocumentSymbols(
-    text: String,
+    positions: Positions,
     nodes: List[SyntaxNode]
   ): List[DocumentSymbol] = {
     import scala.collection.mutable
@@ -508,7 +508,7 @@ class AslDocumentAnalyzer(
         val value = node.token.value
         val isNum = value.nonEmpty && (value.charAt(0).isDigit || value.charAt(0) == '-')
         val kind = if (isNum) SymbolKind.Number else SymbolKind.String
-        val range = spanToRange(text, node.span)
+        val range = positions.range(node.span)
         val sym = new DocumentSymbol(value, kind, range, range)
         stack += sym
 
@@ -516,9 +516,9 @@ class AslDocumentAnalyzer(
       // skip comments
 
       case node: ListNode =>
-        val children = buildDocumentSymbols(text, node.children)
-        val range = spanToRange(text, node.span)
-        val selRange = spanToRange(text, Span(node.open.span.start, node.open.span.end))
+        val children = buildDocumentSymbols(positions, node.children)
+        val range = positions.range(node.span)
+        val selRange = positions.range(Span(node.open.span.start, node.open.span.end))
         val sym = new DocumentSymbol("(...)", SymbolKind.Array, range, selRange)
         sym.setChildren(children.asJava)
         stack += sym
@@ -526,7 +526,7 @@ class AslDocumentAnalyzer(
       case node: WordNode =>
         val wordName =
           s":${node.word.map(_.name).getOrElse(node.token.value.stripPrefix(":"))}"
-        val selRange = spanToRange(text, node.span)
+        val selRange = positions.range(node.span)
         node.word match {
           case Some(tw: TypedWord) =>
             val popCount = tw.parameters.length
@@ -585,10 +585,6 @@ class AslDocumentAnalyzer(
     val result = stack.takeRight(n).toList
     stack.dropRightInPlace(n)
     result
-  }
-
-  private def spanToRange(text: String, span: Span): Range = {
-    new Range(offsetToPosition(text, span.start), offsetToPosition(text, span.end))
   }
 
   // --- Expression compressor ---
@@ -910,7 +906,7 @@ class AslDocumentAnalyzer(
 
     content.map { md =>
       val markup = new MarkupContent(MarkupKind.MARKDOWN, md)
-      val range = spanToRange(text, ln.span)
+      val range = new Positions(text).range(ln.span)
       new Hover(markup, range)
     }
   }
