@@ -162,12 +162,19 @@ public class AslTextDocumentService implements TextDocumentService {
         return CompletableFuture.completedFuture(result);
     }
 
-    /** Convert an LSP line/character position to an absolute character offset. */
+    /**
+     * Convert an LSP line/character position to an absolute character offset. As in the LSP
+     * specification, a line ends with {@code \n}, {@code \r\n}, or a lone {@code \r}.
+     */
     static int positionToOffset(String text, int line, int character) {
         int offset = 0;
         int currentLine = 0;
         while (currentLine < line && offset < text.length()) {
-            if (text.charAt(offset) == '\n') {
+            char c = text.charAt(offset);
+            boolean crlf = c == '\r'
+                    && offset + 1 < text.length()
+                    && text.charAt(offset + 1) == '\n';
+            if (c == '\n' || (c == '\r' && !crlf)) {
                 currentLine++;
             }
             offset++;
