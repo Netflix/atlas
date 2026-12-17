@@ -190,6 +190,29 @@ class TimeGroupedSuite extends FunSuite {
     }
   }
 
+  test("drops datapoints older than every buffered timestamp") {
+    // 10 and 20 have been emitted. The buffers hold 30, 40, and 50, so 25 has no buffer to
+    // join and must not evict 30 and move the cutoff backwards.
+    val data = List(10L, 20L, 30L, 40L, 50L, 25L, 60L).map(t => datapoint(t, 1))
+    val expected = List(
+      timeGroup(10, List(datapoint(10, 1))),
+      timeGroup(20, List(datapoint(20, 1))),
+      timeGroup(30, List(datapoint(30, 1))),
+      timeGroup(40, List(datapoint(40, 1))),
+      timeGroup(50, List(datapoint(50, 1))),
+      timeGroup(60, List(datapoint(60, 1)))
+    )
+
+    for (batchSize <- List(1, Int.MaxValue)) {
+      val before = counts
+      val groups = run(data, numBuffers = 3, batchSize = batchSize)
+      val after = counts
+      assertEquals(groups, expected, s"batchSize=$batchSize")
+      assertEquals(after._1 - before._1, 6L) // The dropped datapoint is not buffered
+      assertEquals(after._2 - before._2, 1L)
+    }
+  }
+
   private def counts: (Long, Long) = {
     count("buffered") -> (count("dropped-old") + count("dropped-future"))
   }
