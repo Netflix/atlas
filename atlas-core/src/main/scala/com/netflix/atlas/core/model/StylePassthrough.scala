@@ -26,7 +26,8 @@ import com.netflix.atlas.core.stacklang.ast.Parameter
   *
   * Policy:
   *  - If exactly one input was a StyleExpr, the first TimeSeriesExpr on the result
-  *    stack is wrapped with that StyleExpr's settings.
+  *    stack is wrapped with that StyleExpr's settings. If the top of the result stack is
+  *    already a StyleExpr, the settings are merged with those of the result taking precedence.
   *  - If multiple inputs were StyleExpr, the style is stripped to avoid ambiguity.
   */
 trait StylePassthrough extends TypedWord {
@@ -72,6 +73,10 @@ trait StylePassthrough extends TypedWord {
         result.stack match {
           case (t: TimeSeriesExpr) :: rest =>
             result.copy(stack = StyleExpr(t, single.settings) :: rest)
+          case (s: StyleExpr) :: rest =>
+            // Typed macros can produce a presentation result, keep the settings from the
+            // input and let the ones set by the body take precedence
+            result.copy(stack = s.copy(settings = single.settings ++ s.settings) :: rest)
           case _ => result
         }
       case _ =>

@@ -16,7 +16,11 @@
 package com.netflix.atlas.core.model
 
 import com.netflix.atlas.core.stacklang.Interpreter
+import com.netflix.atlas.core.stacklang.TypedMacro
+import com.netflix.atlas.core.stacklang.ast.Parameter
 import munit.FunSuite
+
+import scala.collection.immutable.ArraySeq
 
 /**
   * Verify that basic math operations can be applied to StyleExprs. For binary operators
@@ -142,6 +146,43 @@ class MathAcrossStyleSuite extends FunSuite {
   test("filter") {
     val expected = eval("a,:has,:stat-max,1,:gt,:filter,abc,:legend")
     val actual = eval("a,:has,abc,:legend,:stat-max,1,:gt,:filter")
+    assertEquals(actual, expected)
+  }
+
+  // Macros run their body on the expression without the style, and the style is applied to the
+  // result. Some body words do not accept a StyleExpr.
+  test("median macro, StyleExpr op") {
+    val expected = eval("a,:has,:median,abc,:legend")
+    val actual = eval("a,:has,abc,:legend,:median")
+    assertEquals(actual, expected)
+  }
+
+  test("approx-distinct-cumulative macro, StyleExpr op") {
+    // The style has already converted the query to a sum, so the display expression of the
+    // rewrite is different, but the style is applied to the result
+    val expected = eval("a,:has,:approx-distinct-cumulative,abc,:legend")
+    val actual = eval("a,:has,abc,:legend,:approx-distinct-cumulative")
+    assertEquals(actual.settings, expected.settings)
+    assertEquals(actual.expr.getClass.getName, expected.expr.getClass.getName)
+  }
+
+  test("median macro, StyleExpr op with color") {
+    val expected = eval("name,sps,:eq,:sum,:median,f00,:color")
+    val actual = eval("name,sps,:eq,:sum,f00,:color,:median")
+    assertEquals(actual, expected)
+  }
+
+  test("typed macro with presentation output, keeps the style of the input") {
+    val word = TypedMacro(
+      "legend-x",
+      List("x", ":legend"),
+      ArraySeq(Parameter("", "input", TimeSeriesExprType)),
+      ArraySeq(PresentationType),
+      "test macro"
+    )
+    val interpreter = Interpreter(word :: StyleVocabulary.allWords)
+    val expected = interpreter.execute("a,:has,f00,:color,x,:legend").stack
+    val actual = interpreter.execute("a,:has,f00,:color,:legend-x").stack
     assertEquals(actual, expected)
   }
 }

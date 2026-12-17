@@ -15,6 +15,9 @@
  */
 package com.netflix.atlas.core.stacklang
 
+import com.netflix.atlas.core.model.ModelDataTypes
+import com.netflix.atlas.core.model.StyleExpr
+import com.netflix.atlas.core.model.StylePassthrough
 import com.netflix.atlas.core.stacklang.ast.DataType
 import com.netflix.atlas.core.stacklang.ast.Parameter
 
@@ -43,21 +46,26 @@ case class TypedMacro(
   summary: String,
   examples: List[String] = Nil,
   stable: Boolean = true
-) extends TypedWord {
+) extends TypedWord
+    with StylePassthrough {
 
   // A macro should not present itself as stable if its expansion uses an unstable word,
   // otherwise it would be offered in stable completions and skip the unstable diagnostic while
   // still failing at execution time.
   override def isStable: Boolean = stable
 
-  // Pass through raw stack values without coercion — the body must see the
-  // original values (e.g. a raw Query, not DataExpr.Sum(query)).
-  override protected def extractParam(param: Parameter, value: Any): Any = value
-
-  // Also accept StyleExpr where TimeSeriesExprType is expected, since body
-  // words handle StyleExpr via StylePassthrough.
-  override def matches(stack: List[Any]): Boolean =
-    matchesWithStylePassthrough(stack)
+  // Pass through raw stack values without coercion, the body must see the original values
+  // (e.g. a raw Query, not DataExpr.Sum(query)). The exception is a StyleExpr for an input
+  // that is a time series expression. The style is removed before running the body and
+  // applied to the result (see StylePassthrough), so the body words do not have to accept it.
+  // Words like `:percentiles` do not, and would fail on the style expression with an error about
+  // a word the user did not write.
+  override protected def extractParam(param: Parameter, value: Any): Any = {
+    value match {
+      case s: StyleExpr if param.dataType == ModelDataTypes.TimeSeriesExprType => s.expr
+      case _                                                                   => value
+    }
+  }
 
   override def execute(context: Context, params: IndexedSeq[Any]): Context = {
     // Reconstruct the original stack and run the body against it. TypedWord
