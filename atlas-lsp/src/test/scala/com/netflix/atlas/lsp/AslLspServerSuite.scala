@@ -778,6 +778,24 @@ class AslLspServerSuite extends FunSuite {
     assertEquals(AslTextDocumentService.positionToOffset(text, 1, 1), 5)
   }
 
+  test("positionToOffset: character past the end of the line is the end of the line") {
+    assertEquals(AslTextDocumentService.positionToOffset("ab\ncd", 0, 50), 2)
+    assertEquals(AslTextDocumentService.positionToOffset("ab\ncd", 1, 50), 5)
+    assertEquals(AslTextDocumentService.positionToOffset("ab\rcd", 0, 50), 2)
+    // The end of a line is before the CRLF
+    assertEquals(AslTextDocumentService.positionToOffset("ab\r\ncd", 0, 50), 2)
+    assertEquals(AslTextDocumentService.positionToOffset("ab\r\ncd", 0, 2), 2)
+    // Empty line
+    assertEquals(AslTextDocumentService.positionToOffset("a\n\nb", 1, 3), 2)
+  }
+
+  test("positionToOffset: huge or negative character does not overflow") {
+    val max = Int.MaxValue
+    assertEquals(AslTextDocumentService.positionToOffset("ab\ncd", 0, max), 2)
+    assertEquals(AslTextDocumentService.positionToOffset("ab\ncd", 1, max), 5)
+    assertEquals(AslTextDocumentService.positionToOffset("ab\ncd", 1, -1), 3)
+  }
+
   test("positionToOffset: lone CR and CRLF are line breaks") {
     assertEquals(AslTextDocumentService.positionToOffset("ab\rcd", 1, 1), 4)
     assertEquals(AslTextDocumentService.positionToOffset("ab\r\ncd", 1, 1), 5)

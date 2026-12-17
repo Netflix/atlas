@@ -164,7 +164,8 @@ public class AslTextDocumentService implements TextDocumentService {
 
     /**
      * Convert an LSP line/character position to an absolute character offset. As in the LSP
-     * specification, a line ends with {@code \n}, {@code \r\n}, or a lone {@code \r}.
+     * specification, a line ends with {@code \n}, {@code \r\n}, or a lone {@code \r}, and a
+     * character past the end of the line is the end of the line.
      */
     static int positionToOffset(String text, int line, int character) {
         int offset = 0;
@@ -179,6 +180,15 @@ public class AslTextDocumentService implements TextDocumentService {
             }
             offset++;
         }
-        return Math.min(offset + character, text.length());
+        // A character past the end of the line means the end of the line
+        int lineEnd = offset;
+        while (lineEnd < text.length()
+                && text.charAt(lineEnd) != '\n'
+                && text.charAt(lineEnd) != '\r') {
+            lineEnd++;
+        }
+        // Clamp the character rather than the sum, a client can send Integer.MAX_VALUE for the
+        // end of the line and offset + character would overflow
+        return offset + Math.max(0, Math.min(character, lineEnd - offset));
     }
 }
