@@ -762,17 +762,15 @@ object Interpreter {
     if (depth > 0)
       onError(Span(commentStart, commentStart + 2), "unclosed comment")
 
-    // Second pass: process each comma-delimited segment
-    val commas = commaPositions.result()
-    val boundaries = -1 :: commas ::: List(n)
-
-    var bi = 0
-    while (bi < boundaries.size - 1) {
-      val segStart = boundaries(bi) + 1
-      val segEnd = boundaries(bi + 1)
-      emitSegmentTokens(str, segStart, segEnd, result)
-      bi += 1
+    // Second pass: process each comma-delimited segment. This walks the list of positions
+    // rather than indexing it, which would take time proportional to the number of segments
+    // for each one.
+    var segStart = 0
+    commaPositions.result().foreach { comma =>
+      emitSegmentTokens(str, segStart, comma, result)
+      segStart = comma + 1
     }
+    emitSegmentTokens(str, segStart, n, result)
 
     result.result()
   }

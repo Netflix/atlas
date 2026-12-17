@@ -60,6 +60,19 @@ class SyntaxTreeSuite extends FunSuite {
     assertEquals(tokens.map(_.value), List("a", "b"))
   }
 
+  test("tokenize: many tokens") {
+    // The time to tokenize should be proportional to the length. With a time per token that grows
+    // with the number of tokens this does not finish before the timeout of the test.
+    val n = 150_000
+    val str = (0 until n).map(i => s"v$i").mkString(",")
+    val tokens = Interpreter.tokenize(str)
+    assertEquals(tokens.size, n)
+    val last = tokens.last.asInstanceOf[ValueToken]
+    assertEquals(last.value, s"v${n - 1}")
+    assertEquals(last.span, Span(str.length - last.value.length, str.length))
+    assertEquals(tokens(123456).asInstanceOf[ValueToken].value, "v123456")
+  }
+
   test("tokenize: empty string") {
     assertEquals(Interpreter.tokenize(""), Nil)
   }
