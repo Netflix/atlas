@@ -137,6 +137,25 @@ class UriDocumentAnalyzerSuite extends FunSuite {
     assert(content.contains("Start time"), s"Expected 's' description in: $content")
   }
 
+  test("hover: axis-suffixed param describes the axis") {
+    val analyzer = newAnalyzer()
+    val text = "/api/v1/graph?q=:true&ylabel.1=Requests"
+    val hover = analyzer.computeHover(text, text.indexOf("ylabel"))
+    assert(hover.isDefined)
+    val content = hover.get.getContents.getRight.getValue
+    assert(content.contains("(axis 1)"), s"Expected the axis in: $content")
+  }
+
+  test("hover: no description for a param that is not known") {
+    // The same names that get an unknown parameter warning
+    val analyzer = newAnalyzer()
+    List("ylabel.x", "u.", "q.1", "foo.1").foreach { name =>
+      val text = s"/api/v1/graph?q=:true&$name=1"
+      val hover = analyzer.computeHover(text, text.indexOf(name))
+      assert(hover.isEmpty, s"Expected no hover for $name: $hover")
+    }
+  }
+
   test("hover: expression value delegates to ASL") {
     val analyzer = newAnalyzer()
     // /api/v1/graph?q=a,b,:swap
@@ -283,6 +302,18 @@ class UriDocumentAnalyzerSuite extends FunSuite {
     }
   }
 
+  test("semantic tokens: empty parameter has no empty token") {
+    val analyzer = newAnalyzer()
+    val text = "/api/v1/graph?q=:true&&s=e-3h"
+    val tokens = decodeTokens(analyzer.computeSemanticTokens(text))
+    assert(tokens.forall(_._2 > 0), s"Expected no empty tokens: $tokens")
+    // Both & are marked
+    val amps = tokens.filter(_._3 == AslTokenTypes.UriOperator).map(_._1)
+    List(text.indexOf("&&"), text.indexOf("&&") + 1).foreach { pos =>
+      assert(amps.contains(pos), s"Expected & at $pos in: $tokens")
+    }
+  }
+
   test("semantic tokens: non-expression value is string") {
     val analyzer = newAnalyzer()
     val text = "/api/v1/graph?q=:true&s=e-3h"
@@ -328,6 +359,30 @@ class UriDocumentAnalyzerSuite extends FunSuite {
     val diags = params.getDiagnostics.asScala.toList
     val unknowns = diags.filter(d => diagMessage(d).contains("Unknown parameter"))
     assertEquals(unknowns.size, 0, s"ylabel.0 should be known: $diags")
+  }
+
+  test("diagnostics: unknown parameter warning for bad axis suffix") {
+    val (analyzer, captured) = newAnalyzerWithClient()
+    analyzer.updateDocument("test:uri-axis-bad", "/api/v1/graph?q=:true&ylabel.x=a&u.=1&q.1=b")
+    val diags = captured.get().getDiagnostics.asScala.toList
+    val unknowns = diags.filter(d => diagMessage(d).contains("Unknown parameter"))
+    assertEquals(unknowns.size, 3, s"$diags")
+  }
+
+  test("diagnostics: empty parameter is not reported") {
+    val (analyzer, captured) = newAnalyzerWithClient()
+    analyzer.updateDocument("test:uri-empty", "/api/v1/graph?q=:true&&s=e-3h&")
+    val diags = captured.get().getDiagnostics.asScala.toList
+    val unknowns = diags.filter(d => diagMessage(d).contains("Unknown parameter"))
+    assertEquals(unknowns.size, 0, s"$diags")
+  }
+
+  test("diagnostics: parameter with a value and no name is reported") {
+    val (analyzer, captured) = newAnalyzerWithClient()
+    analyzer.updateDocument("test:uri-noname", "/api/v1/graph?q=:true&=foo")
+    val diags = captured.get().getDiagnostics.asScala.toList
+    val unknowns = diags.filter(d => diagMessage(d).contains("Unknown parameter"))
+    assertEquals(unknowns.size, 1, s"$diags")
   }
 
   test("diagnostics: ASL errors shifted to URI coordinates") {
@@ -408,6 +463,19 @@ class UriDocumentAnalyzerSuite extends FunSuite {
     assertEquals(symbols(0).getName, "/api/v1/graph")
     assertEquals(symbols(1).getName, "q")
     assertEquals(symbols(2).getName, "s=e-3h")
+  }
+
+  test("documentSymbol: empty parameter is skipped") {
+    val analyzer = newAnalyzer()
+    val text = "/api/v1/graph?q=:true&&s=e-3h&"
+    val symbols = analyzer.computeDocumentSymbols(text)
+    assertEquals(symbols.map(_.getName), List("/api/v1/graph", "q", "s=e-3h"))
+  }
+
+  test("hover: axis suffix has to be ASCII digits") {
+    val analyzer = newAnalyzer()
+    val text = "/api/v1/graph?q=:true&ylabel.١=a"
+    assert(analyzer.computeHover(text, text.indexOf("ylabel")).isEmpty)
   }
 
   test("documentSymbol: expression param nests ASL symbols") {
