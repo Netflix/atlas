@@ -56,8 +56,9 @@ case class GraphConfig(
   // Identity of the caller, populated from the request by the endpoint so downstream data access
   // can be attributed to a caller. Defaults to the anonymous caller when not established.
   caller: CallerContext = CallerContext.Anonymous,
-  // Preserve the trace context across actor and stream boundaries.
-  b3Headers: List[HttpHeader] = Nil
+  // Trace context headers from the incoming request (W3C Trace Context or B3), preserved across
+  // actor and stream boundaries so the data backend can continue the caller's trace.
+  traceHeaders: List[HttpHeader] = Nil
 ) {
 
   import GraphConfig.*

@@ -704,13 +704,41 @@ class GrapherSuite extends FunSuite {
     HttpRequest(uri = Uri(s"/api/v1/graph?q=$expr"), headers = List(Host(host)))
   }
 
-  test("preserve the B3 single header in graph config") {
-    val b3 = RawHeader("B3", "463ac35c9f6413ad48485a3953bb6124-a2fb4a1d1a96d312-0")
+  private def traceHeaders(
+    headers: RawHeader*
+  ): List[org.apache.pekko.http.scaladsl.model.HttpHeader] = {
     val request = HttpRequest(
       uri = Uri("/api/v2/fetch?q=name,sps,:eq,:sum"),
-      headers = List(b3, RawHeader("X-Request-Id", "request"))
+      headers = RawHeader("X-Request-Id", "request") :: headers.toList
     )
-    assertEquals(grapher.toGraphConfig(request).b3Headers, List(b3))
+    grapher.toGraphConfig(request).traceHeaders
+  }
+
+  test("trace headers: W3C trace context") {
+    val traceparent =
+      RawHeader("Traceparent", "00-463ac35c9f6413ad48485a3953bb6124-a2fb4a1d1a96d312-01")
+    val tracestate = RawHeader("tracestate", "vendor=value")
+    assertEquals(traceHeaders(traceparent, tracestate), List(traceparent, tracestate))
+  }
+
+  test("trace headers: B3 single header") {
+    val b3 = RawHeader("B3", "463ac35c9f6413ad48485a3953bb6124-a2fb4a1d1a96d312-0")
+    assertEquals(traceHeaders(b3), List(b3))
+  }
+
+  test("trace headers: B3 multiple headers") {
+    val headers = List(
+      RawHeader("X-B3-TraceId", "463ac35c9f6413ad48485a3953bb6124"),
+      RawHeader("X-B3-SpanId", "a2fb4a1d1a96d312"),
+      RawHeader("X-B3-ParentSpanId", "0020000000000001"),
+      RawHeader("X-B3-Sampled", "1"),
+      RawHeader("X-B3-Flags", "1")
+    )
+    assertEquals(traceHeaders(headers*), headers)
+  }
+
+  test("trace headers: none") {
+    assertEquals(traceHeaders(), Nil)
   }
 
   test("host rewrite: no match") {
