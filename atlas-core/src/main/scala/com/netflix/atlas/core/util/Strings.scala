@@ -18,7 +18,6 @@ package com.netflix.atlas.core.util
 import java.awt.Color
 import java.math.BigInteger
 import java.net.URLEncoder
-import java.nio.charset.CodingErrorAction
 import java.nio.charset.StandardCharsets
 import java.time.Duration
 import java.time.Instant
@@ -310,11 +309,35 @@ object Strings {
     * if there is an invalid hex encoded value. This function will map invalid
     * encodes to a %25 (a literal percent sign) and then decode it normally.
     *
-    * A run of escapes that is a valid UTF-8 sequence is decoded to the character it encodes,
-    * so `%C3%A9` is `é`. This is the inverse of `urlEncode`. An escape that is not part of a
-    * valid sequence is decoded to the character with that value, `%E9` is `é` as well.
+    * The escapes are bytes of UTF-8, so `%C3%A9` is `é`. This is the inverse of `urlEncode`. A
+    * byte sequence that is not valid UTF-8 is replaced with U+FFFD, as browsers and the JDK do,
+    * so a lone `%E9` is not `é`.
     */
-  def urlDecode(s: String): String = decode(s, '%', utf8 = true)
+  def urlDecode(s: String): String = {
+    val buf = new java.lang.StringBuilder(s.length)
+    val size = s.length
+    var pos = 0
+    while (pos < size) {
+      val c = s.charAt(pos)
+      if (c == '%' && hexByte(s, pos, '%') >= 0) {
+        // Decode the whole run of escapes together, a character can be several bytes
+        var end = pos
+        while (hexByte(s, end, '%') >= 0) end += 3
+        val bytes = new Array[Byte]((end - pos) / 3)
+        var i = 0
+        while (i < bytes.length) {
+          bytes(i) = hexByte(s, pos + 3 * i, '%').toByte
+          i += 1
+        }
+        buf.append(new String(bytes, StandardCharsets.UTF_8))
+        pos = end
+      } else {
+        buf.append(c)
+        pos += 1
+      }
+    }
+    buf.toString
+  }
 
   /** Hex decode an input string.
     *
@@ -326,10 +349,6 @@ object Strings {
     *     Decoded string. Each encoded value is a character, there is no UTF-8 decoding.
     */
   def hexDecode(input: String, escapeChar: Char = '%'): String = {
-    decode(input, escapeChar, utf8 = false)
-  }
-
-  private def decode(input: String, escapeChar: Char, utf8: Boolean): String = {
     val buf = new java.lang.StringBuilder(input.length)
     val size = input.length
     var pos = 0
@@ -345,20 +364,8 @@ object Strings {
           val v = hexByte(input, pos, escapeChar)
           if (v >= 0) {
             // Both are hex chars, add decoded character to buffer
-            val len = if (utf8) utf8Length(input, pos, escapeChar, v) else 1
-            if (len > 1) {
-              val bytes = new Array[Byte](len)
-              var i = 0
-              while (i < len) {
-                bytes(i) = hexByte(input, pos + 3 * i, escapeChar).toByte
-                i += 1
-              }
-              buf.append(new String(bytes, StandardCharsets.UTF_8))
-              pos += 3 * (len - 1) + 2
-            } else {
-              buf.append(v.asInstanceOf[Char])
-              pos += 2
-            }
+            buf.append(v.asInstanceOf[Char])
+            pos += 2
           } else {
             // Not a valid hex encoding, just echo the escape character
             // back into the buffer and move on.
@@ -382,44 +389,6 @@ object Strings {
     } else {
       -1
     }
-  }
-
-  /**
-    * Number of escapes, starting with the one at `pos`, that make a valid UTF-8 sequence. Returns
-    * 1 if the escape is not the start of one, so it is a character on its own.
-    */
-  private def utf8Length(input: String, pos: Int, escapeChar: Char, lead: Int): Int = {
-    val len =
-      if (lead >= 0xC2 && lead <= 0xDF) 2
-      else if (lead >= 0xE0 && lead <= 0xEF) 3
-      else if (lead >= 0xF0 && lead <= 0xF4) 4
-      else 1
-    if (len == 1) {
-      1
-    } else {
-      val bytes = new Array[Byte](len)
-      var i = 0
-      var ok = true
-      while (ok && i < len) {
-        val b = hexByte(input, pos + 3 * i, escapeChar)
-        ok = b >= 0 && (i == 0 || (b & 0xC0) == 0x80)
-        if (ok) bytes(i) = b.toByte
-        i += 1
-      }
-      // Rejects what the checks above do not, such as overlong forms and surrogates
-      if (ok && validUtf8(bytes)) len else 1
-    }
-  }
-
-  private def validUtf8(bytes: Array[Byte]): Boolean = {
-    // Check the result rather than use the throwing form so that malformed input from a
-    // request does not pay for creating an exception
-    val result = StandardCharsets.UTF_8
-      .newDecoder()
-      .onMalformedInput(CodingErrorAction.REPORT)
-      .onUnmappableCharacter(CodingErrorAction.REPORT)
-      .decode(java.nio.ByteBuffer.wrap(bytes), java.nio.CharBuffer.allocate(bytes.length), true)
-    !result.isError
   }
 
   /** Converts a hex character into an integer value. Returns -1 if the input is not a
