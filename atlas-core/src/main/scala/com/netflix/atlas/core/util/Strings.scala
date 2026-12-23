@@ -307,7 +307,8 @@ object Strings {
   /**
     * Lenient url-decoder. The URLDecoder class provided in the jdk throws
     * if there is an invalid hex encoded value. This function will map invalid
-    * encodes to a %25 (a literal percent sign) and then decode it normally.
+    * encodes to a %25 (a literal percent sign) and then decode it normally. Unlike
+    * `UriParser.percentDecode`, a `+` is not converted to a space.
     *
     * The escapes are bytes of UTF-8, so `%C3%A9` is `é`. This is the inverse of `urlEncode`. A
     * byte sequence that is not valid UTF-8 is replaced with U+FFFD, as browsers and the JDK do,

@@ -258,6 +258,38 @@ class StringsSuite extends FunSuite {
     }
   }
 
+  test("urlDecode: same as UriParser.percentDecode") {
+    val parts = Seq(
+      "%C3",
+      "%A9",
+      "%E2",
+      "%82",
+      "%AC",
+      "%F0",
+      "%9F",
+      "%98",
+      "%80",
+      "%41",
+      "%C0",
+      "%ED",
+      "%A0",
+      "%F4",
+      "%90",
+      "%FF",
+      "%zz",
+      "%",
+      "a",
+      "%2C",
+      "%E9",
+      "%00"
+    )
+    val random = new java.util.Random(42)
+    (0 until 2000).foreach { _ =>
+      val str = (0 until 1 + random.nextInt(6)).map(_ => parts(random.nextInt(parts.size))).mkString
+      assertEquals(urlDecode(str), com.netflix.atlas.core.uri.UriParser.percentDecode(str), str)
+    }
+  }
+
   test("urlDecode: the replacement character can be encoded") {
     assertEquals(urlDecode("%EF%BF%BD"), "\uFFFD")
   }
