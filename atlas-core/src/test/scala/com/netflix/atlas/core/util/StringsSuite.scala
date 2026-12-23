@@ -227,6 +227,50 @@ class StringsSuite extends FunSuite {
     assertEquals(urlDecode(str), expected)
   }
 
+  test("urlDecode: multi-byte UTF-8") {
+    assertEquals(urlDecode("%C3%A9"), "\u00e9")
+    assertEquals(urlDecode("%c3%a9"), "\u00e9")
+    assertEquals(urlDecode("%E2%82%AC"), "\u20ac")
+    assertEquals(urlDecode("%F0%9F%98%80"), "\uD83D\uDE00")
+    assertEquals(urlDecode("a%C3%A9b%F0%9F%98%80c"), "a\u00e9b\uD83D\uDE00c")
+  }
+
+  test("urlDecode: round trip with urlEncode") {
+    Seq("\u00e9", "a\u20acb", "\uD83D\uDE00", "a\uD83D\uDE00b\u00e9 %&?=+").foreach { s =>
+      assertEquals(urlDecode(urlEncode(s)), s)
+    }
+  }
+
+  test("urlDecode: bytes that are not valid UTF-8 are replaced") {
+    val r = "\uFFFD"
+    // lone byte, truncated sequence, bad continuation, overlong, surrogate, above U+10FFFF
+    assertEquals(urlDecode("%E9"), r)
+    assertEquals(urlDecode("%C3"), r)
+    assertEquals(urlDecode("%E2%82"), r)
+    assertEquals(urlDecode("%C3%28"), r + "(")
+    assertEquals(urlDecode("a%E9b"), "a" + r + "b")
+    // The number of replacements for these is up to the JDK, the same as for UriParser
+    Seq("%C0%AF", "%ED%A0%80", "%F4%90%80%80").foreach { str =>
+      val bytes = str.split("%").filter(_.nonEmpty).map(Integer.parseInt(_, 16).toByte)
+      val expected = new String(bytes, java.nio.charset.StandardCharsets.UTF_8)
+      assert(expected.contains(r), expected)
+      assertEquals(urlDecode(str), expected)
+    }
+  }
+
+  test("urlDecode: the replacement character can be encoded") {
+    assertEquals(urlDecode("%EF%BF%BD"), "\uFFFD")
+  }
+
+  test("urlDecode: sequence cut off by an invalid escape") {
+    assertEquals(urlDecode("%C3%zz"), "\uFFFD%zz")
+    assertEquals(urlDecode("%C3%A"), "\uFFFD%A")
+  }
+
+  test("hexDecode: is not UTF-8") {
+    assertEquals(hexDecode("%C3%A9"), "\u00c3\u00a9")
+  }
+
   test("hexDecode, escape with _") {
     val str = "a b %25 _ %_% _21%zb"
     val expected = "a b %25 _ %_% !%zb"

@@ -18,6 +18,7 @@ package com.netflix.atlas.core.util
 import java.awt.Color
 import java.math.BigInteger
 import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
@@ -307,8 +308,36 @@ object Strings {
     * Lenient url-decoder. The URLDecoder class provided in the jdk throws
     * if there is an invalid hex encoded value. This function will map invalid
     * encodes to a %25 (a literal percent sign) and then decode it normally.
+    *
+    * The escapes are bytes of UTF-8, so `%C3%A9` is `é`. This is the inverse of `urlEncode`. A
+    * byte sequence that is not valid UTF-8 is replaced with U+FFFD, as browsers and the JDK do,
+    * so a lone `%E9` is not `é`.
     */
-  def urlDecode(s: String): String = hexDecode(s)
+  def urlDecode(s: String): String = {
+    val buf = new java.lang.StringBuilder(s.length)
+    val size = s.length
+    var pos = 0
+    while (pos < size) {
+      val c = s.charAt(pos)
+      if (c == '%' && hexByte(s, pos, '%') >= 0) {
+        // Decode the whole run of escapes together, a character can be several bytes
+        var end = pos
+        while (hexByte(s, end, '%') >= 0) end += 3
+        val bytes = new Array[Byte]((end - pos) / 3)
+        var i = 0
+        while (i < bytes.length) {
+          bytes(i) = hexByte(s, pos + 3 * i, '%').toByte
+          i += 1
+        }
+        buf.append(new String(bytes, StandardCharsets.UTF_8))
+        pos = end
+      } else {
+        buf.append(c)
+        pos += 1
+      }
+    }
+    buf.toString
+  }
 
   /** Hex decode an input string.
     *
@@ -317,7 +346,7 @@ object Strings {
     * @param escapeChar
     *     Character used to indicate the start of a hex encoded symbol.
     * @return
-    *     Decoded string.
+    *     Decoded string. Each encoded value is a character, there is no UTF-8 decoding.
     */
   def hexDecode(input: String, escapeChar: Char = '%'): String = {
     val buf = new java.lang.StringBuilder(input.length)
@@ -332,12 +361,10 @@ object Strings {
           buf.append(input.substring(pos))
           pos = size
         } else {
-          val c1 = hexValue(input.charAt(pos + 1))
-          val c2 = hexValue(input.charAt(pos + 2))
-          if (c1 >= 0 && c2 >= 0) {
+          val v = hexByte(input, pos, escapeChar)
+          if (v >= 0) {
             // Both are hex chars, add decoded character to buffer
-            val nc = (c1 << 4 | c2).asInstanceOf[Char]
-            buf.append(nc)
+            buf.append(v.asInstanceOf[Char])
             pos += 2
           } else {
             // Not a valid hex encoding, just echo the escape character
@@ -351,6 +378,17 @@ object Strings {
       pos += 1
     }
     buf.toString
+  }
+
+  /** Value of the escape that starts at `pos`, or -1 if it is not one. */
+  private def hexByte(input: String, pos: Int, escapeChar: Char): Int = {
+    if (pos + 2 < input.length && input.charAt(pos) == escapeChar) {
+      val c1 = hexValue(input.charAt(pos + 1))
+      val c2 = hexValue(input.charAt(pos + 2))
+      if (c1 >= 0 && c2 >= 0) c1 << 4 | c2 else -1
+    } else {
+      -1
+    }
   }
 
   /** Converts a hex character into an integer value. Returns -1 if the input is not a
