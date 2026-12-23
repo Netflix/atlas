@@ -227,6 +227,40 @@ class StringsSuite extends FunSuite {
     assertEquals(urlDecode(str), expected)
   }
 
+  test("urlDecode: multi-byte UTF-8") {
+    assertEquals(urlDecode("%C3%A9"), "\u00e9")
+    assertEquals(urlDecode("%c3%a9"), "\u00e9")
+    assertEquals(urlDecode("%E2%82%AC"), "\u20ac")
+    assertEquals(urlDecode("%F0%9F%98%80"), "\uD83D\uDE00")
+    assertEquals(urlDecode("a%C3%A9b%F0%9F%98%80c"), "a\u00e9b\uD83D\uDE00c")
+  }
+
+  test("urlDecode: round trip with urlEncode") {
+    Seq("\u00e9", "a\u20acb", "\uD83D\uDE00", "a\uD83D\uDE00b\u00e9 %&?=+").foreach { s =>
+      assertEquals(urlDecode(urlEncode(s)), s)
+    }
+  }
+
+  test("urlDecode: bytes that are not valid UTF-8 are characters") {
+    // lone byte, truncated sequence, bad continuation, overlong, surrogate, above U+10FFFF
+    assertEquals(urlDecode("%E9"), "\u00e9")
+    assertEquals(urlDecode("%C3"), "\u00c3")
+    assertEquals(urlDecode("%E2%82"), "\u00e2\u0082")
+    assertEquals(urlDecode("%C3%28"), "\u00c3(")
+    assertEquals(urlDecode("%C0%AF"), "\u00c0\u00af")
+    assertEquals(urlDecode("%ED%A0%80"), "\u00ed\u00a0\u0080")
+    assertEquals(urlDecode("%F4%90%80%80"), "\u00f4\u0090\u0080\u0080")
+  }
+
+  test("urlDecode: sequence cut off by an invalid escape") {
+    assertEquals(urlDecode("%C3%zz"), "\u00c3%zz")
+    assertEquals(urlDecode("%C3%A"), "\u00c3%A")
+  }
+
+  test("hexDecode: is not UTF-8") {
+    assertEquals(hexDecode("%C3%A9"), "\u00c3\u00a9")
+  }
+
   test("hexDecode, escape with _") {
     val str = "a b %25 _ %_% _21%zb"
     val expected = "a b %25 _ %_% !%zb"
