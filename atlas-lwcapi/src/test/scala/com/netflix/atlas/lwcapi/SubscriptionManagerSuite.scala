@@ -172,6 +172,19 @@ class SubscriptionManagerSuite extends FunSuite {
     )
   }
 
+  test("subscriptions for cluster, :not of a condition that is not kept") {
+    // instances of www-test in another region than v1 match, so the cluster needs it
+    checkSubsForCluster(
+      "name,exp1,:eq,nf.region,v1,:eq,nf.stack,test,:eq,:and,:not,:and,:sum",
+      "www-test"
+    )
+  }
+
+  test("subscriptions for cluster, :not of nf.asg") {
+    // the other groups of the cluster match
+    checkSubsForCluster("name,exp1,:eq,nf.asg,www-test-v001,:eq,:not,:and,:sum", "www-test")
+  }
+
   test("subscriptions for cluster, asg IN clause no match") {
     assertEquals(
       subsForCluster("name,exp1,:eq,nf.asg,(,www-dev-v001,www-dev-v002,),:in,:and,:sum", "foo"),
