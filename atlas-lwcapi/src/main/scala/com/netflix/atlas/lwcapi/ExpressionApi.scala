@@ -109,8 +109,7 @@ case class ExpressionApi(
   ): HttpResponse = {
     val tag = expressions.etag
     val headers: List[HttpHeader] = List(RawHeader("ETag", tag))
-    val recvTags = receivedETags.getOrElse("")
-    if (recvTags.contains(tag)) {
+    if (receivedETags.exists(matches(_, tag))) {
       HttpResponse(StatusCodes.NotModified, headers = headers)
     } else {
       val entity = HttpEntity(MediaTypes.`application/json`, expressions.data)
@@ -120,6 +119,17 @@ case class ExpressionApi(
 }
 
 object ExpressionApi {
+
+  /**
+    * Check if the value of an `If-None-Match` header matches the tag. The header is `*` or a
+    * list of tags. The comparison is weak, so the `W/` prefix is ignored.
+    */
+  private[lwcapi] def matches(header: String, tag: String): Boolean = {
+    header.trim == "*" || header.split(',').exists { t =>
+      val v = t.trim
+      (if (v.startsWith("W/")) v.substring(2) else v) == tag
+    }
+  }
 
   private def createClusterSubFilter(config: Config): Subscription => Boolean = {
     val ignorePublishStep = config.getBoolean("atlas.lwcapi.exprs-cluster-ignore-publish-step")
