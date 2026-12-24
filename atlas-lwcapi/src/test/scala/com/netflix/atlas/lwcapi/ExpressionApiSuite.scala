@@ -89,6 +89,26 @@ class ExpressionApiSuite extends MUnitRouteSuite {
     }
   }
 
+  test("if-none-match: forms that match the tag") {
+    val etag = ExpressionApi.encode(List()).etag
+    Seq(etag, s"W/$etag", s""""other", $etag""", s""""other",W/$etag""", " * ", "*").foreach { v =>
+      Get("/lwc/api/v1/expressions/123").withHeaders(List(RawHeader("If-None-Match", v))) ~>
+        endpoint.routes ~> check {
+          assertEquals(response.status, StatusCodes.NotModified, v)
+        }
+    }
+  }
+
+  test("if-none-match: forms that do not match the tag") {
+    val etag = ExpressionApi.encode(List()).etag
+    Seq(""""other"""", etag.replace("\"", ""), s"x${etag}y", "").foreach { v =>
+      Get("/lwc/api/v1/expressions/123").withHeaders(List(RawHeader("If-None-Match", v))) ~>
+        endpoint.routes ~> check {
+          assertEquals(response.status, StatusCodes.OK, v)
+        }
+    }
+  }
+
   test("get with empty-content etag returns NotModified") {
     val etag = ExpressionApi.encode(List()).etag
     val headers = List(RawHeader("If-None-Match", etag))
