@@ -260,4 +260,58 @@ class ExpressionSplitterSuite extends FunSuite {
     assertEquals(ret, query)
   }
 
+  test("compress converts a :not that lost a condition to :true") {
+    // Dropping nf.region from the :and would leave nf.stack,test,:eq,:not, which does not match
+    // a series with stack test and region v0, but the original expression does.
+    val query = Query.Not(
+      Query.And(Query.Equal("nf.region", "v1"), Query.Equal("nf.stack", "test"))
+    )
+    val ret = splitter.compress(query)
+    assertEquals(ret, Query.True)
+    val tags = Map("nf.stack" -> "test", "nf.region" -> "v0")
+    assert(query.matches(tags))
+    assert(ret.matches(tags))
+  }
+
+  test("compress converts a :not of an :or that lost a condition to :true") {
+    val query = Query.Not(
+      Query.Or(Query.Equal("nf.region", "v1"), Query.Equal("nf.stack", "test"))
+    )
+    assertEquals(splitter.compress(query), Query.True)
+  }
+
+  test("compress converts a :not of nf.asg to :true") {
+    // nf.asg is rewritten to nf.cluster, which would exclude every group of the cluster
+    // instead of the one
+    val ret = splitter.compress(Query.Not(Query.Equal("nf.asg", "skan-v001")))
+    assertEquals(ret, Query.True)
+  }
+
+  test("compress keeps a :not under an :and when only the other side lost a condition") {
+    val query = Query.And(Query.Equal("nf.region", "v1"), Query.Not(Query.Equal("nf.stack", "iep")))
+    val ret = splitter.compress(query)
+    assertEquals(ret, Query.Not(Query.Equal("nf.stack", "iep")))
+  }
+
+  test("compress converts a :not of :has for a key that is not kept to :true") {
+    assertEquals(splitter.compress(Query.Not(Query.HasKey("nf.region"))), Query.True)
+  }
+
+  test("compress converts a :not of nf.asg :in to :true") {
+    val query = Query.Not(Query.In("nf.asg", List("skan-v001", "skan-v002")))
+    assertEquals(splitter.compress(query), Query.True)
+  }
+
+  test("compress converts a double :not that lost a condition to :true") {
+    val query = Query.Not(Query.Not(Query.Equal("nf.region", "v1")))
+    assertEquals(splitter.compress(query), Query.True)
+  }
+
+  test("compress keeps a :not of nf.app and nf.stack") {
+    val query = Query.Not(
+      Query.And(Query.Equal("nf.app", "a"), Query.Equal("nf.stack", "iep"))
+    )
+    assertEquals(splitter.compress(query), query)
+  }
+
 }

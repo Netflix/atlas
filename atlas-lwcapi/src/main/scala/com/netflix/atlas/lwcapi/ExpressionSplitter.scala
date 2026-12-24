@@ -146,8 +146,33 @@ class ExpressionSplitter(config: Config) {
     if (newQuery != query) simplify(newQuery) else newQuery
   }
 
+  /**
+    * True if compressing the query would drop or widen a condition: a key that is not kept
+    * is replaced by `:true`, and `nf.asg` is replaced by the cluster of the group.
+    */
+  private def isLossy(query: Query): Boolean = query match {
+    case Query.And(q1, q2) => isLossy(q1) || isLossy(q2)
+    case Query.Or(q1, q2)  => isLossy(q1) || isLossy(q2)
+    case Query.Not(q)      => isLossy(q)
+    case kq: KeyQuery      => !keepKeys.contains(kq.k)
+    case _                 => false
+  }
+
+  /**
+    * Compression has to match at least what the original query matches. Replacing a condition
+    * with `:true` widens it, except under a `:not`, where it narrows it. For a `:not` that
+    * would lose a condition, use `:true` for the whole `:not` instead.
+    */
+  private def widenNot(query: Query): Query = query match {
+    case Query.Not(q) if isLossy(q) => Query.True
+    case Query.Not(q)               => Query.Not(widenNot(q))
+    case Query.And(q1, q2)          => Query.And(widenNot(q1), widenNot(q2))
+    case Query.Or(q1, q2)           => Query.Or(widenNot(q1), widenNot(q2))
+    case q                          => q
+  }
+
   private[lwcapi] def compress(expr: Query): Query = {
-    val query = expr
+    val query = widenNot(expr)
       .rewrite {
         // Rewrite exact match for nf.asg to an exact match for the nf.cluster. When
         // fetching expressions for a cluster, this will allow expressions with only
