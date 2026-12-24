@@ -119,6 +119,46 @@ class StreamOpsSuite extends FunSuite {
     checkOfferedCounts(registry, Map("enqueued" -> 1.0, "droppedQueueClosed" -> 4.0))
   }
 
+  test("blocking queue, offer returns false when the new value is dropped") {
+    val registry = new DefaultRegistry()
+    val queue = new StreamOps.BlockingSourceQueue[Int](
+      registry,
+      "test",
+      new ArrayBlockingQueue[Int](1),
+      dropNew = true
+    )
+    assert(queue.offer(1))
+    assert(!queue.offer(2))
+    assert(!queue.offer(3))
+    checkOfferedCounts(registry, Map("enqueued" -> 1.0, "droppedQueueFull" -> 2.0))
+  }
+
+  test("blocking queue, offer returns true when the oldest value is dropped") {
+    val registry = new DefaultRegistry()
+    val queue = new StreamOps.BlockingSourceQueue[Int](
+      registry,
+      "test",
+      new ArrayBlockingQueue[Int](1),
+      dropNew = false
+    )
+    assert(queue.offer(1))
+    assert(queue.offer(2))
+    assertEquals(queue.poll(), 2)
+    checkOfferedCounts(registry, Map("enqueued" -> 2.0, "droppedQueueFull" -> 1.0))
+  }
+
+  test("blocking queue, offer returns false when closed") {
+    val registry = new DefaultRegistry()
+    val queue = new StreamOps.BlockingSourceQueue[Int](
+      registry,
+      "test",
+      new ArrayBlockingQueue[Int](1),
+      dropNew = true
+    )
+    queue.complete()
+    assert(!queue.offer(1))
+  }
+
   test("blocking queue, complete with no data") {
     val registry = new DefaultRegistry()
     val source = StreamOps.blockingQueue[Int](registry, "test", 1)

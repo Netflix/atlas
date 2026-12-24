@@ -188,7 +188,9 @@ object StreamOps extends StrictLogging {
 
     /**
       * Add the value into the queue if there is room. Returns true if the value was successfully
-      * enqueued.
+      * enqueued. Returns false if the value was dropped because the queue is closed, or because
+      * it is full and the new values are dropped. If the oldest values are dropped to make room
+      * for the new one, then the new value is enqueued and this returns true.
       */
     def offer(value: V): Boolean = {
       if (completed) {
@@ -198,10 +200,12 @@ object StreamOps extends StrictLogging {
 
       if (dropNew) {
         // If the queue is full, then drop the new value that just arrived
-        if (queue.offer(value))
+        if (queue.offer(value)) {
           enqueued.increment()
-        else
+        } else {
           dropped.increment()
+          return false
+        }
       } else {
         // If the queue is full, then drop old items in the queue
         while (!queue.offer(value)) {
