@@ -258,6 +258,19 @@ class StreamContextSuite extends FunSuite {
       .forall(q => (Query.exactKeys(q) -- ignoredTagKeys).nonEmpty)
   }
 
+  test("step must be positive") {
+    val query = "name,cpu,:eq,:sum"
+    assertEquals(
+      rejection(query, java.time.Duration.ZERO),
+      Some("step must be positive (PT0S)")
+    )
+    assertEquals(
+      rejection(query, java.time.Duration.ofSeconds(-5)),
+      Some("step must be positive (PT-5S)")
+    )
+    assertEquals(rejection(query, java.time.Duration.ofMinutes(1)), None)
+  }
+
   test("scope check rejects data sources that are not scoped") {
     val step = java.time.Duration.ofMinutes(1)
     val reason = "narrow the scope to a specific app or name"
