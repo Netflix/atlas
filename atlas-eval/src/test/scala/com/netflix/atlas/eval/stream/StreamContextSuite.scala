@@ -258,6 +258,28 @@ class StreamContextSuite extends FunSuite {
       .forall(q => (Query.exactKeys(q) -- ignoredTagKeys).nonEmpty)
   }
 
+  test("backend host is found whatever the case of the configured host or of the uri") {
+    val config = ConfigFactory
+      .parseString("""
+        |atlas.eval.stream.backends = [
+        |  {
+        |    host = "Mixed-Case.example.com"
+        |    edda-uri = "http://edda/v2/autoScalingGroups/atlas-lwcapi:7001"
+        |  }
+        |]
+        |""".stripMargin)
+      .withFallback(ConfigFactory.load())
+    val context = new StreamContext(config, materializer, dsLogger = DataSourceLogger.Noop)
+    List("mixed-case.example.com", "Mixed-Case.example.com", "MIXED-CASE.EXAMPLE.COM").foreach {
+      host =>
+        val uri = Uri(s"http://$host/api/v1/graph?q=name,cpu,:eq,:sum")
+        assertEquals(context.findEurekaBackendForUri(uri).host, "mixed-case.example.com")
+    }
+    intercept[NoSuchElementException] {
+      context.findEurekaBackendForUri(Uri("http://other.example.com/api/v1/graph"))
+    }
+  }
+
   test("step must be positive") {
     val query = "name,cpu,:eq,:sum"
     assertEquals(
