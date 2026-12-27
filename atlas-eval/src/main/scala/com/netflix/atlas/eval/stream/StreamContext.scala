@@ -17,6 +17,7 @@ package com.netflix.atlas.eval.stream
 
 import java.nio.file.Path
 import java.nio.file.Paths
+import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import org.apache.pekko.NotUsed
@@ -75,8 +76,10 @@ private[stream] class StreamContext(
       // checked.
       val eddaUri = cfg.getString("edda-uri")
       val checkForExpensiveQueries = isNotFalse(cfg, "check-for-expensive-queries")
+      // Pekko lowercases the host of a URI, so a configured host with capitals could never be
+      // found by `findEurekaBackendForUri`
       EddaBackend(
-        cfg.getString("host"),
+        cfg.getString("host").toLowerCase(Locale.ROOT),
         eddaUri,
         checkForExpensiveQueries
       )
