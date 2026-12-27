@@ -179,6 +179,9 @@ private[stream] class StreamContext(
       val uri = Uri(ds.uri)
 
       // Check step size is within bounds
+      if (ds.step.toMillis <= 0L) {
+        throw new IllegalArgumentException(s"step must be positive (${ds.step})")
+      }
       if (ds.step.toMillis > maxStep.toMillis) {
         throw new IllegalArgumentException(
           s"max allowed step size exceeded (${ds.step} > $maxStep)"
