@@ -98,6 +98,15 @@ class SubscribeApiSuite extends MUnitRouteSuite {
     val first = WSProbe()
     WS("/api/v2/subscribe/same-id", first.flow) ~> routes ~> check {
       assert(isWebSocketUpgrade)
+
+      // The stream is registered after the upgrade, wait for it so the second connection
+      // finds it
+      val deadline = System.nanoTime() + 10_000_000_000L
+      while (sm.handlerForStream("same-id").isEmpty && System.nanoTime() < deadline) {
+        Thread.sleep(10)
+      }
+      assert(sm.handlerForStream("same-id").isDefined, "the first connection did not register")
+
       val second = WSProbe()
       WS("/api/v2/subscribe/same-id", second.flow) ~> routes ~> check {
         assert(isWebSocketUpgrade)
