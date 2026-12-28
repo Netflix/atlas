@@ -58,6 +58,30 @@ class SubscriptionManagerSuite extends FunSuite {
     assertEquals(sm.unregister(sse1), None)
   }
 
+  test("unregister with a handler only removes that handler") {
+    val sm = new SubscriptionManager[Integer](new NoopRegistry)
+    val meta = StreamMetadata("a")
+    val exp = sub("name,exp1,:eq")
+    assert(sm.register(meta, 1))
+    sm.subscribe(meta.streamId, exp)
+
+    // A handler that is not the registered one, for example of a connection that was replaced
+    assertEquals(sm.unregister(meta.streamId, 2), None)
+    assertEquals(sm.handlerForStream(meta.streamId), Some(Integer.valueOf(1)))
+    assertEquals(sm.handlersForSubscription(exp.metadata.id), List(Integer.valueOf(1)))
+
+    assertEquals(sm.unregister(meta.streamId, 1), Some(Integer.valueOf(1)))
+    assertEquals(sm.handlerForStream(meta.streamId), None)
+    assertEquals(sm.handlersForSubscription(exp.metadata.id), List.empty)
+    assertEquals(sm.unregister(meta.streamId, 1), None)
+  }
+
+  test("subscriptions of a stream that is not registered") {
+    val sm = new SubscriptionManager[Integer](new NoopRegistry)
+    assertEquals(sm.subscriptionsForStreamIfRegistered("a"), Nil)
+    intercept[IllegalStateException](sm.subscriptionsForStream("a"))
+  }
+
   test("multiple registrations") {
     val sm = new SubscriptionManager[Integer](new NoopRegistry)
     val meta = StreamMetadata("a")

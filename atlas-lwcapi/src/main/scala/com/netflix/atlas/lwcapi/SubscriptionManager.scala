@@ -157,15 +157,48 @@ class SubscriptionManager[T](registry: Registry) extends StrictLogging {
     * removed.
     */
   def unregister(streamId: String): Option[T] = {
-    val result = Option(registrations.remove(streamId)).map { info =>
-      logger.debug(s"unregistered $streamId")
-      info.subscriptions.foreach { sub =>
-        removeHandler(sub.metadata.id, info.handler)
-      }
-      info.handler
-    }
+    val result = Option(registrations.remove(streamId)).map(cleanup(streamId, _))
     queryListChanged = true
     result
+  }
+
+  /**
+    * Like `unregister(streamId)`, but only if the stream is registered with the given handler.
+    * A connection that was replaced by another one with the same id uses this when it ends, so
+    * it cannot remove the registration of the connection that replaced it. Returns the handler
+    * if the stream was removed.
+    */
+  def unregister(streamId: String, handler: T): Option[T] = {
+    val info = registrations.get(streamId)
+    val result =
+      if (info != null && info.handler == handler && registrations.remove(streamId, info))
+        Some(cleanup(streamId, info))
+      else
+        None
+    queryListChanged = true
+    result
+  }
+
+  /** Return the handler that a stream is registered with, if it is registered. */
+  def handlerForStream(streamId: String): Option[T] = {
+    Option(registrations.get(streamId)).map(_.handler)
+  }
+
+  private def cleanup(streamId: String, info: StreamInfo[T]): T = {
+    logger.debug(s"unregistered $streamId")
+    info.subscriptions.foreach { sub =>
+      removeHandler(sub.metadata.id, info.handler)
+    }
+    info.handler
+  }
+
+  /**
+    * Return the subscriptions in use for a stream, or an empty list if the stream is not
+    * registered, for example because another connection with the same id replaced it.
+    */
+  def subscriptionsForStreamIfRegistered(streamId: String): List[Subscription] = {
+    val info = registrations.get(streamId)
+    if (info == null) Nil else info.subscriptions
   }
 
   private def getInfo(streamId: String): StreamInfo[T] = {

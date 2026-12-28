@@ -94,6 +94,55 @@ class SubscribeApiSuite extends MUnitRouteSuite {
     }
   }
 
+  test("a second connection with the same id tells the first and ends it") {
+    val first = WSProbe()
+    WS("/api/v2/subscribe/same-id", first.flow) ~> routes ~> check {
+      assert(isWebSocketUpgrade)
+
+      // The stream is registered after the upgrade, wait for it so the second connection
+      // finds it
+      val deadline = System.nanoTime() + 10_000_000_000L
+      while (sm.handlerForStream("same-id").isEmpty && System.nanoTime() < deadline) {
+        Thread.sleep(10)
+      }
+      assert(sm.handlerForStream("same-id").isDefined, "the first connection did not register")
+
+      val second = WSProbe()
+      WS("/api/v2/subscribe/same-id", second.flow) ~> routes ~> check {
+        assert(isWebSocketUpgrade)
+
+        // The first connection gets the notice and then completes
+        var dropped = false
+        while (!dropped) {
+          parseBatch(first.expectMessage()).foreach {
+            case msg: DiagnosticMessage if msg.message.startsWith("dropped:") => dropped = true
+            case _                                                            =>
+          }
+        }
+        first.expectCompletion()
+
+        // The second connection is still registered and has its subscriptions
+        val exprs = List(LwcExpression("name,disk,:eq,:sum", ExprType.TIME_SERIES, 60000))
+        second.sendMessage(LwcMessages.encodeBatch(exprs, compress = true))
+        var subs = List.empty[LwcSubscriptionV2]
+        while (subs.isEmpty) {
+          parseBatch(second.expectMessage()).foreach {
+            case sub: LwcSubscriptionV2 => subs = sub :: subs
+            case _                      =>
+          }
+        }
+        val id = subs.head.subExprs.head.id
+        assertEquals(sm.handlersForSubscription(id).size, 1)
+        val datapoint = LwcDatapoint(60000, id, Map("name" -> "disk"), 1.0)
+        sm.handlersForSubscription(id).head.offer(Seq(datapoint))
+        var received = false
+        while (!received) {
+          received = parseBatch(second.expectMessage()).contains(datapoint)
+        }
+      }
+    }
+  }
+
   test("subscribe websocket event") {
     val client = WSProbe()
     WS("/api/v2/subscribe/222", client.flow) ~> routes ~> check {
