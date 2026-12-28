@@ -139,6 +139,9 @@ Further paragraphs come after blank lines.
 
 ### Build and Test
 
+The build requires at least JDK 17. Put the JDK's `bin` directory first on your
+`PATH` so the launcher uses its `java`.
+
 The Atlas build uses SBT. If you do not already have it installed, then you can use the
 included launcher script. To do a basic build and run tests:
 

@@ -12,6 +12,8 @@ A browser-based editor for testing the LSP server lives in [test-client/](test-c
 It uses [Monaco Editor](https://microsoft.github.io/monaco-editor/) 0.55+ with its
 built-in LSP client — no custom protocol handling required.
 
+Follow the [build prerequisites](../CONTRIBUTING.md#build-and-test) before starting the server.
+
 1. Start the LSP server:
 
    ```
