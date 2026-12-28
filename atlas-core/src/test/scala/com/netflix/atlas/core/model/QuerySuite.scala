@@ -374,6 +374,24 @@ class QuerySuite extends FunSuite {
     assert(couldMatch(q, Map("foo" -> "bar", "bar" -> "foo")))
   }
 
+  test("couldMatch nested not without key") {
+    val eq = Equal("foo", "bar")
+    val other = Equal("bar", "foo")
+    val tags = Map("bar" -> "foo")
+    assert(couldMatch(Not(Not(eq)), tags))
+    assert(couldMatch(Not(And(Not(eq), other)), tags))
+    assert(couldMatch(Not(Or(Not(eq), Not(other))), tags))
+  }
+
+  test("couldMatch nested not with key") {
+    val eq = Equal("foo", "bar")
+    val other = Equal("bar", "foo")
+    val tags = Map("foo" -> "baz", "bar" -> "foo")
+    assert(!couldMatch(Not(Not(eq)), tags))
+    assert(!couldMatch(Not(And(Not(eq), other)), tags))
+    assert(!couldMatch(Not(Or(Not(eq), Not(other))), tags))
+  }
+
   private val a = HasKey("A")
   private val b = HasKey("B")
   private val c = HasKey("C")
