@@ -632,7 +632,16 @@ object Query {
 
     def matchesAny(tags: Map[String, List[String]]): Boolean = !q.matchesAny(tags)
 
-    def couldMatch(tags: Map[String, String]): Boolean = !q.matches(tags)
+    def couldMatch(tags: Map[String, String]): Boolean = {
+      // The negation needs to be pushed down to the key queries. A nested not can match now,
+      // but no longer match when a missing key is added.
+      q match {
+        case Not(q1)     => q1.couldMatch(tags)
+        case And(q1, q2) => Not(q1).couldMatch(tags) || Not(q2).couldMatch(tags)
+        case Or(q1, q2)  => Not(q1).couldMatch(tags) && Not(q2).couldMatch(tags)
+        case _           => !q.matches(tags)
+      }
+    }
 
     def labelString: String = s"not(${q.labelString})"
 
