@@ -461,11 +461,13 @@ final case class CompressedArrayBlock(start: Long, size: Int) extends MutableBlo
   private def determineMode(data: Array[Long]): Int = {
     if (size < 16) {
       Mode64Bit
+    } else if (data.length == ceilingDivide(size * 2, bitsPerLong)) {
+      // Must be based on the length, for some sizes the rounding up to a whole number of
+      // longs means there are 4 bits per value available
+      Mode2Bit
     } else {
       val bitsPerValue = ceilingDivide(data.length * bitsPerLong, size)
-      if (bitsPerValue < 4)
-        Mode2Bit
-      else if (bitsPerValue >= 64)
+      if (bitsPerValue >= 64)
         Mode64Bit
       else
         Mode4Bit

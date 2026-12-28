@@ -372,6 +372,17 @@ class BlockSuite extends FunSuite {
     }
   }
 
+  test("compressed array: various block sizes, common values") {
+    (1 until 24 * 60).foreach { i =>
+      val block = CompressedArrayBlock(0L, i)
+      (0 until i).foreach { j =>
+        assert(block.get(j).isNaN)
+        block.update(j, 1.0)
+        assertEquals(block.get(j), 1.0)
+      }
+    }
+  }
+
   test("compressed array: small") {
     val block = CompressedArrayBlock(0L, 2)
     block.update(0, 1.0)
