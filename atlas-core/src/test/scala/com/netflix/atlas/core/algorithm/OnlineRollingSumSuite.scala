@@ -103,4 +103,12 @@ class OnlineRollingSumSuite extends BaseOnlineAlgorithmSuite {
     assertEquals(algo.next(2.0), -1e300)
     assertEquals(algo.next(3.0), 5.0)
   }
+
+  test("n = 2, recover from infinite value") {
+    val algo = OnlineRollingSum(2)
+    assertEquals(algo.next(0.0), 0.0)
+    assertEquals(algo.next(Double.PositiveInfinity), Double.PositiveInfinity)
+    assertEquals(algo.next(2.0), Double.PositiveInfinity)
+    assertEquals(algo.next(3.0), 5.0)
+  }
 }
