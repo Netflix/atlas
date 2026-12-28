@@ -21,7 +21,9 @@ import org.apache.pekko.http.scaladsl.model.ws.Message
 import org.apache.pekko.http.scaladsl.model.ws.TextMessage
 import org.apache.pekko.http.scaladsl.server.Directives.*
 import org.apache.pekko.http.scaladsl.server.Route
+import org.apache.pekko.stream.KillSwitches
 import org.apache.pekko.stream.Materializer
+import org.apache.pekko.stream.SharedKillSwitch
 import org.apache.pekko.stream.scaladsl.Flow
 import org.apache.pekko.stream.scaladsl.Keep
 import org.apache.pekko.stream.scaladsl.Sink
@@ -42,6 +44,7 @@ import com.typesafe.scalalogging.StrictLogging
 
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.atomic.AtomicReference
 import scala.concurrent.duration.*
 import scala.util.Failure
 import scala.util.Success
@@ -82,10 +85,11 @@ class SubscribeApi(
     */
   private def dropSameIdConnections(streamMeta: StreamMetadata): Unit = {
     val streamId = streamMeta.streamId
-    sm.unregister(streamId).foreach { queue =>
+    sm.handlerForStream(streamId).foreach { queue =>
+      // The notice has to be offered before the queue is completed, `unregister` completes it
       val msg = DiagnosticMessage.info(s"dropped: another connection is using id: $streamId")
       queue.offer(Seq(msg))
-      queue.complete()
+      sm.unregister(streamId, queue)
     }
   }
 
@@ -94,6 +98,28 @@ class SubscribeApi(
     */
   private def createHandlerFlowV2(streamMeta: StreamMetadata): Flow[Message, Message, Any] = {
     dropSameIdConnections(streamMeta)
+
+    // The handler of this connection. When the connection ends only its own registration is
+    // removed: another connection with the same id may have replaced it by then.
+    val handlerRef = new AtomicReference[QueueHandler]()
+    // The queue of a connection is completed when another connection with the same id replaces
+    // it. When that happens the kill switch stops the heartbeats and the input from the client,
+    // so the flow of the websocket will finish after the data left in the queue is delivered.
+    // It would otherwise stay open until the client closes it.
+    val killSwitch = KillSwitches.shared(s"lwcapi-${streamMeta.streamId}")
+    val unregister = () => {
+      Option(handlerRef.get).foreach(h => sm.unregister(streamMeta.streamId, h))
+    }
+
+    // Subscription updates from a connection that was replaced must not change the
+    // subscriptions of the connection that replaced it, they are registered with the same id
+    val subscribeIfRegistered = (id: String, exprs: List[ExpressionMetadata]) => {
+      val current = Option(handlerRef.get)
+      if (current.isDefined && sm.handlerForStream(id) == current)
+        subscribe(id, exprs)
+      else
+        List(DiagnosticMessage.error(s"stream is no longer registered for id: $id"))
+    }
 
     Flow[Message]
       .flatMapConcat {
@@ -106,7 +132,16 @@ class SubscribeApi(
         case msg: BinaryMessage =>
           msg.dataStream.via(StreamOps.collectBytes)
       }
-      .via(new WebSocketSessionManager(streamMeta, register, subscribe))
+      .via(
+        new WebSocketSessionManager(
+          streamMeta,
+          register(_, handlerRef, killSwitch),
+          subscribeIfRegistered
+        )
+      )
+      // Completing the input of the merge, rather than cutting its output, lets the sources
+      // that were already started finish and deliver the messages that are still queued
+      .via(killSwitch.flow[Source[JsonSupport, NotUsed]])
       .flatMapMerge(Int.MaxValue, msg => msg)
       .groupedWithin(batchSize, 1.second)
       .statefulMap(() => new ByteArrayOutputStream())(
@@ -116,11 +151,11 @@ class SubscribeApi(
       .watchTermination() { (_, f) =>
         f.onComplete {
           case Success(_) =>
-            logger.debug(s"lost client for $streamMeta.streamId")
-            sm.unregister(streamMeta.streamId)
+            logger.debug(s"lost client for ${streamMeta.streamId}")
+            unregister()
           case Failure(t) =>
-            logger.debug(s"lost client for $streamMeta.streamId", t)
-            sm.unregister(streamMeta.streamId)
+            logger.debug(s"lost client for ${streamMeta.streamId}", t)
+            unregister()
         }
       }
   }
@@ -129,7 +164,11 @@ class SubscribeApi(
     registry.clock().wallTime() / step * step
   }
 
-  private def register(streamMeta: StreamMetadata): Source[JsonSupport, NotUsed] = {
+  private def register(
+    streamMeta: StreamMetadata,
+    handlerRef: AtomicReference[QueueHandler],
+    killSwitch: SharedKillSwitch
+  ): Source[JsonSupport, NotUsed] = {
 
     val streamId = streamMeta.streamId
 
@@ -154,6 +193,7 @@ class SubscribeApi(
     // Send initial setup messages
     queue.offer(Seq(DiagnosticMessage.info(s"setup stream $streamId on $instanceId")))
     val handler = new QueueHandler(streamMeta, queue)
+    handlerRef.set(handler)
     sm.register(streamMeta, handler)
 
     // Heartbeat messages to ensure that the socket is never idle. A default heartbeat
@@ -161,9 +201,11 @@ class SubscribeApi(
     // timeouts when subscription delivery is delayed.
     val heartbeatSrc = Source
       .tick(0.seconds, 5.seconds, NotUsed)
+      .via(killSwitch.flow[NotUsed])
       .flatMapConcat { _ =>
+        // Not registered if another connection with the same id replaced this one
         val steps = sm
-          .subscriptionsForStream(streamId)
+          .subscriptionsForStreamIfRegistered(streamId)
           .map { sub =>
             // For events where step doesn't really matter use 5s as that is the typical heartbeat
             // frequency. This only gets used for the time associated with the heartbeat messages.
@@ -183,6 +225,10 @@ class SubscribeApi(
 
     Source
       .fromPublisher(pub)
+      .watchTermination() { (mat, f) =>
+        f.onComplete(_ => killSwitch.shutdown())
+        mat
+      }
       .flatMapConcat(vs => Source(vs))
       .merge(heartbeatSrc)
       .viaMat(StreamOps.monitorFlow(registry, "StreamApi"))(Keep.left)

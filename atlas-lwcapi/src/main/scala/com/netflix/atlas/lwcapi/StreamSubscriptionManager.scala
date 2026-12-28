@@ -35,4 +35,10 @@ class StreamSubscriptionManager(registry: Registry)
     tmp.foreach(_.complete())
     tmp
   }
+
+  override def unregister(streamId: String, handler: QueueHandler): Option[QueueHandler] = {
+    val tmp = super.unregister(streamId, handler)
+    tmp.foreach(_.complete())
+    tmp
+  }
 }
