@@ -15,8 +15,6 @@
  */
 package com.netflix.atlas.core.algorithm
 
-import com.netflix.atlas.core.util.Math
-
 /**
   * Keeps track of the number of true values within a given window. A value is considered
   * as true if it is not near zero. This is frequently used to check for a number of
@@ -24,37 +22,20 @@ import com.netflix.atlas.core.util.Math
   */
 case class OnlineTrend(buf: RollingBuffer) extends OnlineAlgorithm {
 
-  import java.lang.Double as JDouble
-
   private[this] val n = buf.values.length
 
-  private var sum = Math.addNaN(0.0, buf.sum)
-  private var nanCount = buf.values.count(JDouble.isNaN)
+  private val buffer = new RollingSumBuffer(buf)
   private var currentSample = 0
 
   override def next(v: Double): Double = {
     currentSample += 1
-
-    val removed = buf.add(v)
-
-    if (JDouble.isNaN(removed))
-      nanCount -= 1
-    else
-      sum -= removed
-
-    if (JDouble.isNaN(v))
-      nanCount += 1
-    else
-      sum += v
-
-    if (currentSample < n || nanCount == n) Double.NaN else sum / n
+    buffer.update(v)
+    if (currentSample < n || buffer.count == 0) Double.NaN else buffer.sum / n
   }
 
   override def reset(): Unit = {
-    buf.clear()
+    buffer.reset()
     currentSample = 0
-    sum = Double.NaN
-    nanCount = 0
   }
 
   override def isEmpty: Boolean = buf.isEmpty

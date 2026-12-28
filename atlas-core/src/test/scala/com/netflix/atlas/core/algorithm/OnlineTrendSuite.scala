@@ -55,5 +55,22 @@ class OnlineTrendSuite extends BaseOnlineAlgorithmSuite {
     assert(algo.next(1.0).isNaN)
     algo.reset()
     assert(algo.next(1.0).isNaN)
+    assertEquals(algo.next(2.0), 1.5)
+  }
+
+  test("n = 2, recover from large value") {
+    val algo = OnlineTrend(2)
+    assert(algo.next(0.0).isNaN)
+    assertEquals(algo.next(1.0e300), 5.0e299)
+    assertEquals(algo.next(2.0), 5.0e299)
+    assertEquals(algo.next(3.0), 2.5)
+  }
+
+  test("n = 2, recover from infinite value") {
+    val algo = OnlineTrend(2)
+    assert(algo.next(0.0).isNaN)
+    assertEquals(algo.next(Double.PositiveInfinity), Double.PositiveInfinity)
+    assertEquals(algo.next(2.0), Double.PositiveInfinity)
+    assertEquals(algo.next(3.0), 2.5)
   }
 }

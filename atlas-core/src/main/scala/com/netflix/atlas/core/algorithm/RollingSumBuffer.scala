@@ -18,7 +18,7 @@ package com.netflix.atlas.core.algorithm
 import com.netflix.atlas.core.util.Math
 
 /**
-  * Buffer for OnlineRollingSum and OnlineRollingMean.
+  * Buffer for OnlineRollingSum, OnlineRollingMean, and OnlineTrend.
   */
 private[algorithm] class RollingSumBuffer(val buf: RollingBuffer) {
 
@@ -45,13 +45,14 @@ private[algorithm] class RollingSumBuffer(val buf: RollingBuffer) {
 
   /**
     * Check if there is a large discrepancy between value sizes and either adjust the sum
-    * using the delta or recompute from the buffer.
+    * using the delta or recompute from the buffer. It is also recomputed if the new sum is
+    * NaN, which happens when an infinite value is removed.
     */
   private def adjustSum(delta: Double): Unit = {
     val newSum = Math.addNaN(sum, delta)
     val expSum = getExponent(sum)
     val expNewSum = getExponent(newSum)
-    if (java.lang.Math.abs(expSum - expNewSum) < 15)
+    if (!newSum.isNaN && java.lang.Math.abs(expSum - expNewSum) < 15)
       sum = newSum
     else
       sum = buf.sum
