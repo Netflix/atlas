@@ -15,6 +15,7 @@
  */
 package com.netflix.atlas.core.norm
 
+import com.netflix.atlas.core.util.Math
 import munit.FunSuite
 
 class RollingValueFunctionSuite extends FunSuite {
@@ -55,5 +56,16 @@ class RollingValueFunctionSuite extends FunSuite {
     assertEquals(f.update(9, 9.0), List(9L -> 9.0))
     f.close()
     assertEquals(f.result(), Nil)
+  }
+
+  test("late value for a skipped interval") {
+    val listVF = new ListValueFunction
+    val f = new RollingValueFunction(1L, Math.addNaN, listVF)
+    listVF.f = f
+    assertEquals(listVF.update(2, 100.0), List(2L -> 100.0))
+    assertEquals(listVF.update(5, 1.0), List(5L -> 1.0))
+    // Uses the same entry as 2, should not include the old value
+    assertEquals(listVF.update(4, 1.0), List(4L -> 1.0))
+    assertEquals(listVF.update(4, 2.0), List(4L -> 3.0))
   }
 }

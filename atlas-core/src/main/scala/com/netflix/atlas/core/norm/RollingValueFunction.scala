@@ -62,6 +62,11 @@ class RollingValueFunction(
       values(i) = aggr(values(i), value)
       writeValue(t, values(i))
     } else if (delta >= 1) {
+      if (delta > 1) {
+        // Intervals were skipped, clear the old values so that they do not get combined
+        // with a late update for a skipped interval that is still within range
+        java.util.Arrays.fill(values, Double.NaN)
+      }
       // Create or overwrite an older entry
       val i = (t % size).toInt
       lastUpdateTime = t
