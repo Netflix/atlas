@@ -19,6 +19,18 @@ import munit.FunSuite
 
 class OnlineAlgorithmSuite extends FunSuite {
 
+  test("restoring a delay twice keeps each window independent") {
+    val delay = OnlineDelay(1)
+    delay.next(1.0)
+    val state = delay.state
+    val first = OnlineAlgorithm(state)
+    val second = OnlineAlgorithm(state)
+
+    assertEquals(first.next(2.0), 1.0)
+    assertEquals(second.next(3.0), 1.0)
+    assertEquals(OnlineAlgorithm(state).next(4.0), 1.0)
+  }
+
   test("restore unknown type") {
     intercept[IllegalArgumentException] {
       OnlineAlgorithm(AlgoState("foo", Map.empty[String, Any]))

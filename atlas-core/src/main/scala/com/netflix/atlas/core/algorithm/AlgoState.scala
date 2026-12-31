@@ -61,13 +61,13 @@ case class AlgoState(algorithm: String, settings: Map[String, Any]) {
   /** Retrieve a string value for a given key. */
   def getString(key: String): String = get[String](key)
 
-  /** Retrieve an array of double values for a given key. */
+  /** Retrieve a fresh array of double values for a given key. */
   def getDoubleArray(key: String): Array[Double] = {
     // When the state is from a de-serialized source the type may have changed to
     // a Seq type such as List.
     settings(key) match {
       case vs: Seq[?]        => vs.map(v => toNumber(key, v).doubleValue()).toArray
-      case vs: Array[Double] => vs
+      case vs: Array[Double] => vs.clone()
       case v                 => throw new MatchError(v)
     }
   }
