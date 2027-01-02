@@ -84,4 +84,29 @@ class FilterSuite extends FunSuite {
     val expr = s"name,sps,:eq,:sum,(,app,),:by,$filter,:filter"
     assertEquals(parse(expr).toString, expr)
   }
+
+  /** Error ratio by node, it is NaN for nodes `b` and `d` that have errors, but no requests. */
+  private def errorRatio(op: String): List[TimeSeries] = {
+    def ts(name: String, node: String, value: Double): TimeSeries = {
+      val seq = new FunctionTimeSeq(DsType.Gauge, step, _ => value)
+      TimeSeries(Map("name" -> name, "node" -> node), seq)
+    }
+    val data = List(("a", 1, 10), ("b", 1, 0), ("c", 5, 10), ("d", 1, 0), ("e", 3, 10)).flatMap {
+      case (node, errors, requests) =>
+        List(ts("errors", node, errors), ts("requests", node, requests))
+    }
+    val expr = s"name,errors,:eq,(,node,),:by,name,requests,:eq,(,node,),:by,:div,max,2,:$op"
+    parse(expr).eval(context, data).data
+  }
+
+  List("topk", "topk-others-min", "topk-others-max", "topk-others-sum", "topk-others-avg").foreach {
+    op =>
+      test(s"$op: NaN has the lowest priority") {
+        assertEquals(errorRatio(op).map(_.tags("node")).toSet - "--others--", Set("c", "e"))
+      }
+  }
+
+  test("bottomk: NaN has the lowest priority") {
+    assertEquals(errorRatio("bottomk").map(_.tags("node")).toSet, Set("a", "e"))
+  }
 }
