@@ -233,14 +233,14 @@ object FilterExpr {
 
     override def opName: String = "topk"
 
-    override def comparator: Comparator[TimeSeriesSummary] = StatComparator.reversed()
+    override def comparator: Comparator[TimeSeriesSummary] = ReverseStatComparator
   }
 
   case class TopKOthersMin(expr: TimeSeriesExpr, stat: String, k: Int) extends PriorityFilterExpr {
 
     override def opName: String = "topk-others-min"
 
-    override def comparator: Comparator[TimeSeriesSummary] = StatComparator.reversed()
+    override def comparator: Comparator[TimeSeriesSummary] = ReverseStatComparator
 
     override def othersAggregator(start: Long, end: Long): TimeSeries.Aggregator = {
       new TimeSeries.SimpleAggregator(start, end, Math.minNaN)
@@ -251,7 +251,7 @@ object FilterExpr {
 
     override def opName: String = "topk-others-max"
 
-    override def comparator: Comparator[TimeSeriesSummary] = StatComparator.reversed()
+    override def comparator: Comparator[TimeSeriesSummary] = ReverseStatComparator
 
     override def othersAggregator(start: Long, end: Long): TimeSeries.Aggregator = {
       new TimeSeries.SimpleAggregator(start, end, Math.maxNaN)
@@ -262,7 +262,7 @@ object FilterExpr {
 
     override def opName: String = "topk-others-sum"
 
-    override def comparator: Comparator[TimeSeriesSummary] = StatComparator.reversed()
+    override def comparator: Comparator[TimeSeriesSummary] = ReverseStatComparator
 
     override def othersAggregator(start: Long, end: Long): TimeSeries.Aggregator = {
       new TimeSeries.SimpleAggregator(start, end, Math.addNaN)
@@ -273,7 +273,7 @@ object FilterExpr {
 
     override def opName: String = "topk-others-avg"
 
-    override def comparator: Comparator[TimeSeriesSummary] = StatComparator.reversed()
+    override def comparator: Comparator[TimeSeriesSummary] = ReverseStatComparator
 
     override def othersAggregator(start: Long, end: Long): TimeSeries.Aggregator = {
       new TimeSeries.AvgAggregator(start, end)
@@ -346,6 +346,17 @@ object FilterExpr {
 
     override def compare(t1: TimeSeriesSummary, t2: TimeSeriesSummary): Int = {
       java.lang.Double.compare(t1.stat, t2.stat)
+    }
+  }
+
+  /** Highest value first. NaN values are still last, so it is not `StatComparator.reversed()`. */
+  private object ReverseStatComparator extends Comparator[TimeSeriesSummary] {
+
+    override def compare(t1: TimeSeriesSummary, t2: TimeSeriesSummary): Int = {
+      if (t1.stat.isNaN || t2.stat.isNaN)
+        StatComparator.compare(t1, t2)
+      else
+        StatComparator.compare(t2, t1)
     }
   }
 
