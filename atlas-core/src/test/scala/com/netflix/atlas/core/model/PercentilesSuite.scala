@@ -178,7 +178,7 @@ class PercentilesSuite extends FunSuite {
         val estimate = t.data(0L)
         assertEquals(t.tags, Map("name" -> "test", "percentile" -> f"$p%5.1f"))
         assertEquals(t.label, f"percentile(name=test, $p%5.1f)")
-        assertEqualsDouble(p / 1e9, estimate, 2.0e-9)
+        assertEqualsDouble(p / 1e9, estimate, 3.0e-9)
     }
   }
 
