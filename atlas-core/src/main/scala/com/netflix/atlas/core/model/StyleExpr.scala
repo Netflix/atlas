@@ -16,6 +16,7 @@
 package com.netflix.atlas.core.model
 
 import java.time.Duration
+import java.util.Objects
 import java.util.concurrent.ConcurrentHashMap
 import java.util.regex.Matcher
 import java.util.regex.Pattern
@@ -139,12 +140,12 @@ case class StyleExpr(expr: TimeSeriesExpr, settings: Map[String, String]) extend
         // the tags as a fallback.
         if (StyleExpr.isNumber(k)) {
           val i = k.toInt
-          if (i <= m.groupCount()) m.group(i) else tagValue
+          if (i <= m.groupCount()) Objects.toString(m.group(i), "") else tagValue
         } else {
           // Prior to jdk20 there isn't a good way to detect set of available groups. So
           // for now rely on the exception to detect if the group name doesn't exist.
           try {
-            m.group(k)
+            Objects.toString(m.group(k), "")
           } catch {
             case _: IllegalArgumentException => tagValue
           }
