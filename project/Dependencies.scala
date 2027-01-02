@@ -12,7 +12,7 @@ object Dependencies {
     val otel        = "1.67.0"
     val scala       = "2.13.18"
     val slf4j       = "2.0.20"
-    val spectator   = "1.10.11"
+    val spectator   = "1.10.13"
     val spring      = "7.0.10"
 
     val crossScala  = Seq(scala, "3.9.0")
@@ -71,8 +71,8 @@ object Dependencies {
   val spectatorLog4j    = "com.netflix.spectator" % "spectator-ext-log4j2" % spectator
   val spectatorM2       = "com.netflix.spectator" % "spectator-reg-metrics2" % spectator
   val springContext     = "org.springframework" % "spring-context" % spring
-  val typesafeConfig    = "com.typesafe" % "config" % "1.4.9"
-  val zstdJni           = "com.github.luben" % "zstd-jni" % "1.6.0-2"
+  val typesafeConfig    = "com.typesafe" % "config" % "1.4.10"
+  val zstdJni           = "com.github.luben" % "zstd-jni" % "1.6.0-3"
 }
 
 // format: on
