@@ -29,7 +29,7 @@ make
 - Formatting enforced by [scalafmt](.scalafmt.conf) (maxColumn = 100, Scala213Source3 dialect)
 - Check format: `project/sbt scalafmtCheckAll`
 - Fix format: `project/sbt scalafmtAll`
-- License headers (Apache 2.0, Copyright 2014-2026 Netflix) required on all source files
+- License headers (Apache 2.0, Copyright 2014-2027 Netflix) required on all source files
 - Check: `project/sbt checkLicenseHeaders`
 - Fix: `project/sbt formatLicenseHeaders`
 
