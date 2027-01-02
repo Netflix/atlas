@@ -50,6 +50,16 @@ class StyleExprSuite extends FunSuite {
     assertEquals(expr.legend("x", Map("name" -> "abc-123")), "group [abc] / [abc]")
   }
 
+  List("1" -> "(prod-)?", "prefix" -> "(?<prefix>prod-)?").foreach {
+    case (group, pattern) =>
+      test(s"sed: unmatched capture group $group is empty") {
+        val expr = eval(s":true,$$name,:legend,^${pattern}requests$$,$$($group)rate $$region,:s")
+        val tags = Map("name" -> "prod-requests", "region" -> "west", group -> "fallback-")
+        assertEquals(expr.legend("x", tags), "prod-rate west")
+        assertEquals(expr.legend("x", tags.updated("name", "requests")), "rate west")
+      }
+  }
+
   test("legend: default label annotated with offset") {
     val expr = StyleExpr(DataExpr.Sum(Query.True).withOffset(oneWeek), Map.empty)
     assertEquals(expr.legend("name=foo", Map.empty), "name=foo (offset=1w)")
